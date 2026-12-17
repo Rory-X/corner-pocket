@@ -9,6 +9,7 @@ export type Mode = Layout | 'duel';
 export type Screen =
   | 'player'
   | 'thinking'
+  | 'approach'
   | 'lining'
   | 'place'
   | 'call'
@@ -20,6 +21,7 @@ export type Screen =
 export type Driver = {
   lag: (shot: Shot, mark: Shot) => Promise<Playback>;
   plan: (turn: Turn) => Promise<Plan>;
+  approach?: (white: Point, yaw: number) => number;
   play: (balls: Ball[], shot: Shot) => Promise<Playback>;
   rest: (balls: Ball[], reset: boolean) => void;
   begin: (record: Playback) => void;
@@ -38,6 +40,7 @@ export class TableController {
   elapsed = 0;
   plan: Plan | null = null;
   private waiting = false;
+  private walkSeconds = 0;
   error = '';
   remark = '';
   private run = 0;
@@ -107,6 +110,7 @@ export class TableController {
     this.revision++;
     this.elapsed = 0;
     this.plan = null;
+    this.walkSeconds = 0;
     this.waiting = false;
     this.error = '';
     this.activeShot = null;
@@ -227,6 +231,12 @@ export class TableController {
     this.lastRemark = g.shots;
     return `“${lines[Number(roll > 0.195)]}”`;
   }
+  skipApproach() {
+    if (this.screen !== 'approach' || !this.plan) return;
+    this.elapsed = 0;
+    this.screen = 'lining';
+    if (this.plan.called) this.driver.notice(`马克指定黑八进${POCKET_NAMES[this.plan.called]}`, 2350);
+  }
   private think() {
     const g = this.game!,
       key = this.revision;
@@ -254,9 +264,10 @@ export class TableController {
         this.driver.rest(g.balls, false);
         this.elapsed = 0;
         this.plan = plan;
-        this.screen = 'lining';
         this.remark = this.comment(g);
-        if (plan.called) this.driver.notice(`马克指定黑八进${POCKET_NAMES[plan.called]}`, 2350);
+        this.walkSeconds = this.driver.approach?.(this.stroke.white, plan.shot.yaw) ?? 0;
+        this.screen = 'approach';
+        if (!(this.walkSeconds > 0)) this.skipApproach();
       })
       .catch((e) => {
         if (key === this.revision) this.fail(e);
@@ -264,7 +275,13 @@ export class TableController {
   }
   tick(now: number, dt: number) {
     this.elapsed += dt;
-    if (this.screen === 'thinking' && !this.waiting && this.elapsed > 0.94) this.think();
+    if (this.screen === 'thinking' && !this.waiting) {
+      // Use most of the old thinking beat for the approach instead of forcing
+      // the player to wait twice. Keep the pause for choices and respots.
+      const ready = this.driver.approach && !this.game?.pending && !this.game?.headSpotOptions.length;
+      if (this.elapsed > (ready ? 0.17 : 0.94)) this.think();
+    }
+    if (this.screen === 'approach' && this.elapsed >= this.walkSeconds) this.skipApproach();
     if (this.screen === 'lining' && this.plan && this.elapsed >= 2.18)
       this.submit(this.stroke.computerStroke(this.plan.shot));
     return this.stroke.advance(now, this.stroke.phase === 'stroke' ? Math.min(0.06, dt) : dt);

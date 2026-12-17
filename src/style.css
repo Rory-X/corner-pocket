@@ -721,7 +721,15 @@ h2 {
 #game:is([data-state='call'], [data-state='place'], [data-state='choose']) .vignette {
   opacity: 0.48;
 }
-#game[data-state='opponent'] .vignette {
+#game[data-state='approach'] #notice {
+  top: auto;
+  bottom: calc(4.5vh + 54px);
+  left: var(--edge);
+  transform: none;
+  text-align: left;
+  max-width: min(70vw, 640px);
+}
+#game:is([data-state='approach'], [data-state='opponent']) .vignette {
   background:
     linear-gradient(#0b090660, transparent 20%, transparent 72%, #0a0706ac),
     radial-gradient(ellipse at center, transparent 55%, #05050935);

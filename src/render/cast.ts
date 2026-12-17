@@ -175,14 +175,14 @@ export function dressed(
   );
   const watch = cyl(wrist, f.bronze, -0.029, 0.009, -0.008, 0.014, 0.007);
   watch.rotation.z = 1.27;
-  function animate(time: number, dt: number, walking: boolean, shot?: Support) {
+  function animate(time: number, dt: number, walking: boolean, shot?: Support, glance = 0) {
     if (!root.visible) return;
-    const grip = rig.pose(time, dt, walking, shot);
+    const grip = rig.pose(time, dt, walking, shot, glance);
     stick.visible = !shot;
     shade.visible = !shot;
     if (!shot) {
       stick.rotation.set(1.48, 0, 0.045);
-      stick.position.copy(grip).add(new T.Vector3(0, 0, -0.655).applyQuaternion(stick.quaternion));
+      stick.position.copy(grip).add(new T.Vector3(0, 0, -0.608).applyQuaternion(stick.quaternion));
     }
   }
   return { root, animate };

@@ -108,7 +108,7 @@ export function createRig(model: T.Object3D) {
   const carry = v();
   let cycle = 0,
     swing = 0;
-  function pose(time: number, dt: number, walk: boolean, shot?: Support) {
+  function pose(time: number, dt: number, walk: boolean, shot?: Support, glance = 0) {
     const lean = shot ? T.MathUtils.smoothstep(shot.time, 0, 0.54) : 0;
     const lift = shot ? Math.min(0.38, shot.elevation * 0.79) : 0;
     const depth = shot ? stanceBack(shot.depth) : 0;
@@ -135,7 +135,7 @@ export function createRig(model: T.Object3D) {
       'head',
       shot
         ? angles(-0.253 - lean * 0.206 + lift * 0.31, -0.093, 0.038)
-        : angles(-0.22 + sin(time * 0.98) * 0.025, 0.094 * sin(0.61 * time), 0.012),
+        : angles(-0.22 + sin(time * 0.98) * 0.025, glance + 0.094 * sin(0.61 * time), 0.012),
     );
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 'l' : 'r',
@@ -146,7 +146,7 @@ export function createRig(model: T.Object3D) {
         : v(
             sign * 0.136,
             0.078 + 0.092 * Math.max(0, cos(cycle) * sign) * swing,
-            0.214 * stride - 0.029,
+            -0.202 * stride - 0.029,
           );
       limb(
         ['thigh_' + side, 'calf_' + side, 'foot_' + side],
@@ -165,16 +165,22 @@ export function createRig(model: T.Object3D) {
         : v(
             sign * (i ? 0.291 : 0.299),
             joint.y - (i ? 0.425 : 0.492),
-            joint.z - (i ? 0.226 : 0.064) - 0.161 * stride,
+            joint.z - (i ? 0.226 : 0.064) + 0.161 * stride,
           );
       const pole = shot ? (grip ? v(0.21, 1, 0.75) : v(-1, 0.3, 0.195)) : v(sign * 0.36, -0.37, 1);
-      const across = bridge ? v(1, 0, 0.31) : grip ? v(0, 0, -1) : v(0, 0.65, -1);
-      const forward = bridge ? v(0.31, -0.162, -1) : grip ? v(0.084, -1, 0) : v(sign * 0.04, -1, -0.52);
+      const across = bridge ? v(1, 0, 0.31) : grip ? v(0, 0, -1) : i ? v(0, 1, -0.06) : v(0, 0.65, -1);
+      const forward = bridge
+        ? v(0.31, -0.162, -1)
+        : grip
+          ? v(0.084, -1, 0)
+          : i
+            ? v(0.12, -0.27, -1)
+            : v(sign * 0.04, -1, -0.52);
       const hand = frame(across, forward).multiply(hands[i].base);
       const wrist = limb(['upperarm_' + side, 'lowerarm_' + side, 'hand_' + side], target, pole, hand);
-      if (i === 1) carry.copy(wrist).add(v(-0.018, -0.085, -0.039));
+      if (i === 1) carry.copy(wrist).add(v(-0.016, -0.025, -0.106));
       for (let finger = 0; finger < digits.length; finger++) {
-        const curl = grip ? 0.74 : i ? 0.56 : 0.14;
+        const curl = i ? 0.74 : 0.14;
         const axis = hands[i].across;
         for (let k = 1; k <= 3; k++) {
           const b = bone(`${digits[finger]}_0${k}_${side}`);

@@ -1,3 +1,4 @@
+import { makeWalker } from './navigation.ts';
 import { dressed, type Cast } from './cast.ts';
 import type { LagResult } from '../game/lag.ts';
 import * as T from 'three';
@@ -10,7 +11,7 @@ import { BallSet } from './balls.ts';
 import { chalkBlock, makeCue } from './actors.ts';
 import { makeGuide } from './guide.ts';
 
-export type View = 'walk' | 'aim' | 'charging' | 'overhead' | 'follow' | 'opponent';
+export type View = 'walk' | 'aim' | 'charging' | 'overhead' | 'follow' | 'opponent' | 'approach';
 export type Pose = {
   view: View;
   feet: Point;
@@ -23,14 +24,14 @@ export type Pose = {
   elevation: number;
   draw: number;
   showGuide: boolean;
-  approaching: boolean;
+  loweringCue: boolean;
+  approachTime?: number;
   npcTime?: number;
   lag?: { mark: Aim; draw: number; result: LagResult | null };
   placing?: { point: Point; ok: boolean; head: boolean };
   interactive?: boolean;
 };
 const Y = new T.Vector3(0, 1, 0);
-const spectator = { x: 1.203, y: 2.17 };
 export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast: Cast) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -46,6 +47,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
   overhead.up.set(-1, 0, 0);
   overhead.position.set(0, 3.02, 0);
   overhead.lookAt(0, 0, 0);
+  const walker = makeWalker();
   const f = finishes();
   const shade = makeRoom(scene, geometry, f);
   const table = buildTable(scene, geometry, f);
@@ -101,7 +103,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     offset = new T.Vector3();
   let last: View = 'walk',
     time = 0,
-    approach = 0,
+    lowering = 0,
     initial = true;
   function resize() {
     const w = Math.max(1, canvas.clientWidth),
@@ -169,11 +171,19 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     player.root.position.set(feet.x - 0.32 * hz - 0.19 * hx, 0, -feet.y - 0.32 * hx + 0.19 * hz);
     player.root.rotation.y = -heading;
     player.root.visible = view === 'walk';
+    const spectator = walker.update(
+      white,
+      dt,
+      p.approachTime,
+      !lag && view === 'walk' ? { x: player.root.position.x, y: -player.root.position.z } : undefined,
+    );
     guest.root.visible = lag
       ? view === 'walk'
       : view !== 'overhead' && view !== 'opponent' && view !== 'follow';
-    guest.root.position.set(lag ? 0.485 : spectator.x, 0, lag ? 1.865 : -spectator.y);
-    guest.root.rotation.y = lag ? 0.09 : 2.48;
+    guest.root.position.set(lag ? 0.485 : spectator.point.x, 0, lag ? 1.865 : -spectator.point.y);
+    guest.root.rotation.y = lag ? 0.09 : -spectator.yaw;
+    if (!lag && view === 'walk' && player.root.position.distanceTo(guest.root.position) < 0.63)
+      guest.root.visible = false;
     player.animate(time, dt, p.walking);
 
     const watching = view === 'opponent';
@@ -182,12 +192,12 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     guide.root.visible = sighting && p.showGuide;
     markCue.rig.visible = watching || (!!lag && sighting);
     if (lag && sighting) markCue.pose(p.balls[1], p.balls, lag.mark, 0.047, lag.draw);
-    if (last === 'walk' && view === 'aim' && !lag) approach = 0.18;
-    if (!p.approaching || lag) approach = 0;
+    if (last === 'walk' && view === 'aim' && !lag) lowering = 0.18;
+    if (!p.loweringCue || lag) lowering = 0;
     const settle = watching
       ? 1 - T.MathUtils.smoothstep(p.npcTime ?? 0, 0, 0.38)
-      : T.MathUtils.smoothstep(approach, 0, 0.18);
-    approach = Math.max(0, approach - dt);
+      : T.MathUtils.smoothstep(lowering, 0, 0.18);
+    lowering = Math.max(0, lowering - dt);
     const cue = watching ? markCue : playerCue;
     const plan = cue.rig.visible
       ? cue.pose(white, p.balls, aim, p.elevation, p.draw, p.npcTime, settle)
@@ -197,7 +207,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       guest.root.position.set(white.x, 0, -white.y);
       guest.root.rotation.y = -aim.yaw;
       guest.animate(time, dt, false, cue.support(p.npcTime ?? 0, plan.edge));
-    } else guest.animate(time, dt, false);
+    } else guest.animate(time, dt, !lag && spectator.walking, undefined, lag ? 0 : spectator.glance);
     // Overhead has its own camera. Releasing V restores the exact previous pose, not an orbit.
     if (view === 'overhead') {
       const half = Math.max(lag ? 1.1 : p.interactive ? 1.056 : 0.95, 1.59 / camera.aspect);
@@ -227,6 +237,24 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       eye.set(feet.x - s * 0.9 + c * 1.18, 1.95, -feet.y + c * 0.9 + s * 1.18);
       target.set(eye.x + s * 2.71 - c * 1.72, 0.811 + p.tilt, eye.z - c * 2.71 - s * 1.72);
       fov = 52;
+    } else if (view === 'approach' && spectator.shot) {
+      // A steady sideline view, with a second lens for the final strides on
+      // long trips. Never pan across the time cut or show a predicted lane.
+      const { anchor, arrival } = spectator.shot;
+      const d = Math.hypot(anchor.x, anchor.y);
+      const side = arrival ? -0.83 : 0.68;
+      const back = arrival ? 2.22 : 2.58;
+      eye.set(
+        anchor.x + (-back * anchor.x + side * anchor.y) / d,
+        arrival ? 1.31 : 1.54,
+        -anchor.y + (back * anchor.y + side * anchor.x) / d,
+      );
+      target.set(
+        0.77 * spectator.point.x + 0.23 * anchor.x,
+        arrival ? 1.147 : 1.042,
+        -0.77 * spectator.point.y - 0.23 * anchor.y,
+      );
+      fov = arrival ? 40 : 45;
     } else if (view === 'opponent') {
       const yaw = -aim.yaw;
       const u = T.MathUtils.smoothstep(p.npcTime ?? 0, 0, 2.15);
@@ -269,6 +297,8 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     );
     const mix =
       initial ||
+      view === 'approach' ||
+      last === 'approach' ||
       (lag && last !== view && (last === 'walk' || view === 'walk')) ||
       (view === 'opponent' && last !== 'opponent') ||
       (view === 'follow' && last === 'opponent')
@@ -295,7 +325,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     initial = false;
     renderer.render(scene, camera);
   }
-  return { render, balls, guide, screenPoint, tablePoint };
+  return { render, balls, guide, screenPoint, tablePoint, walker };
 }
 
 export function walkPosition(
@@ -304,6 +334,7 @@ export function walkPosition(
   look: number,
   keys: Set<string>,
   dt: number,
+  spectator: Point,
 ): Point {
   const a = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
   const b = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
@@ -317,7 +348,8 @@ export function walkPosition(
   // Slide over each face independently so diagonal motion never tunnels through a rail.
   const clear = (x: number, y: number) =>
     Math.hypot(Math.max(0, Math.abs(x) - 0.767), Math.max(0, Math.abs(y) - 1.402)) >= 0.27 &&
-    Math.hypot(x - spectator.x, y - spectator.y) > 0.53;
+    Math.hypot(x - spectator.x, y - spectator.y) >=
+      Math.min(0.53, Math.hypot(feet.x - spectator.x, feet.y - spectator.y));
   const X = clear(x, feet.y) ? x : feet.x;
   return { x: X, y: clear(X, y) ? y : feet.y };
 }

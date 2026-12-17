@@ -1,6 +1,6 @@
 # Corner Pocket · 技术设计 v0.2
 
-> 以下为 M0 设计快照。当前可运行的 0.3.2 八球对抗试玩版、实装范围和复测入口见 [项目首页](../README.md)。
+> 以下为 M0 设计快照。当前可运行的 0.3.3 八球对抗试玩版、实装范围和复测入口见 [项目首页](../README.md)。
 
 2026-12-18 · PC 键鼠 · M0 技术设计 → M1 第一杆\
 [设计索引](INDEX.md) · [已确认体验](DECISIONS.md) · [镜头表](ART_DIRECTION.md) · [规则判例](RULES_V01.md) · [物理与光道](PHYSICS_V01.md) · [依据与复验](EVIDENCE.md)

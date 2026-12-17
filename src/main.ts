@@ -74,7 +74,11 @@ async function boot() {
     lag: (shot, mark) => worker.request('lag', { shot, mark }),
     plan: (turn) => worker.request('npc', turn),
     play: (balls, shot) => worker.request('play', { balls, shot }),
-    rest: (balls, reset) => stage.balls.rest(balls, reset),
+    approach: stage.walker.approach,
+    rest: (balls, reset) => {
+      if (reset) stage.walker.reset();
+      stage.balls.rest(balls, reset);
+    },
     begin: (record) => stage.balls.begin(record),
     notice,
     unlock,
@@ -359,6 +363,11 @@ async function boot() {
       history(true);
       return;
     }
+    if (e.code === 'Space' && match.screen === 'approach') {
+      e.preventDefault();
+      match.skipApproach();
+      return;
+    }
     if (e.code === 'Space' && match.screen === 'lag-result') {
       e.preventDefault();
       advanceLag();
@@ -505,13 +514,15 @@ async function boot() {
             ? '各碰一次远端底库，回球离开球端短库更近者先开球。'
             : '松开左键同时出杆　·　别越过中线或碰侧库';
     }
-    $('duelInfo').hidden = state !== 'opponent' && match.screen !== 'thinking';
+    $('duelInfo').hidden = state !== 'opponent' && match.screen !== 'thinking' && state !== 'approach';
     $('actorLine').textContent =
       match.screen === 'thinking'
         ? '观察台面'
-        : g?.called
-          ? `黑八 · ${POCKET_NAMES[g.called]}`
-          : match.remark || '准备击球';
+        : state === 'approach'
+          ? '绕台就位　·　空格跳过'
+          : g?.called
+            ? `黑八 · ${POCKET_NAMES[g.called]}`
+            : match.remark || '准备击球';
     $('ruling').hidden = true;
     const actions = $('actions');
     actions.replaceChildren();
@@ -609,7 +620,14 @@ async function boot() {
     }
     const old = session.feet;
     if (match.userInput && !match.lag && session.view === 'walk')
-      session.feet = walkPosition(old, session.white, session.look, keys, Math.min(0.05, dt));
+      session.feet = walkPosition(
+        old,
+        session.white,
+        session.look,
+        keys,
+        Math.min(0.05, dt),
+        stage.walker.point,
+      );
     const walking = old.x !== session.feet.x || old.y !== session.feet.y;
     const impact = match.tick(now, dt);
     const striking = session.phase === 'stroke' || (session.phase === 'follow' && session.time < 0.74);
@@ -653,18 +671,20 @@ async function boot() {
     const view: View =
       match.lag && (match.lag.result || (session.phase === 'follow' && !impact))
         ? 'overhead'
-        : opponent
-          ? 'opponent'
-          : interactive
-            ? 'overhead'
-            : match.screen === 'thinking' ||
-                match.screen === 'end' ||
-                match.screen === 'choose' ||
-                match.screen === 'error'
-              ? 'follow'
-              : impact || follow !== null
-                ? 'aim'
-                : session.view;
+        : match.screen === 'approach'
+          ? 'approach'
+          : opponent
+            ? 'opponent'
+            : interactive
+              ? 'overhead'
+              : match.screen === 'thinking' ||
+                  match.screen === 'end' ||
+                  match.screen === 'choose' ||
+                  match.screen === 'error'
+                ? 'follow'
+                : impact || follow !== null
+                  ? 'aim'
+                  : session.view;
     const hand = match.game?.hand;
     stage.render(
       {
@@ -681,9 +701,10 @@ async function boot() {
         aim: match.plan?.shot ?? session.aim,
         elevation: match.plan?.elevation ?? session.elevation,
         draw: follow ?? (opponent ? match.npcDraw : session.draw),
-        approaching: session.phase === 'aim',
+        loweringCue: session.phase === 'aim',
         showGuide: match.userInput && session.aiming && session.aligned,
         interactive,
+        approachTime: match.screen === 'approach' ? match.elapsed : undefined,
         npcTime: opponent ? match.elapsed : undefined,
         placing:
           match.screen === 'place' && hand
