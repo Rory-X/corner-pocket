@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { R, H } from '../game/constants.ts';
-import type { Point, Preview } from '../game/types.ts';
+import { makeContactRings } from './contact.ts';
+import type { Ball, Point, Preview } from '../game/types.ts';
 import { group, mesh, type Parent } from './primitives.ts';
 
 // Lane geometry lies on the cloth; depth testing (including against the balls) is intentional.
@@ -61,6 +62,7 @@ function ribbon(parent: Parent, outgoing: boolean) {
 }
 export function makeGuide(parent: Parent) {
   const root = group(parent),
+    targets = makeContactRings(root),
     main = ribbon(root, false),
     short = ribbon(root, true);
   const mat = new T.MeshBasicMaterial({
@@ -85,7 +87,8 @@ export function makeGuide(parent: Parent) {
   root.visible = false;
   return {
     root,
-    set(g: Preview) {
+    set(g: Preview, balls: readonly Ball[]) {
+      targets(g.first, balls);
       main(g.path);
       const p = g.path.at(-1)!;
       halo.visible = ghost.visible = g.first.length > 0;

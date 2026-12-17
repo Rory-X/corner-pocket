@@ -190,6 +190,8 @@ export class Practice {
     if (this.invalidPose) return '当前方向无法出杆，请调整站位或击点';
     if (!this.hold.press(this.aim, now, 0)) return;
     this.phase = 'charging';
+    // Discard the reference-power target before the first low-power preview arrives.
+    this.preview = null;
     this.startTime = now;
     this.power = powerAt(0);
     this.draw = drawAt(this.power);
@@ -199,6 +201,7 @@ export class Practice {
     this.hold.cancel();
     if (this.phase !== 'charging') return;
     this.phase = 'aim';
+    this.preview = null;
     this.draw = atRest;
     this.power = 0;
     this.dirty();

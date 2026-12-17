@@ -215,7 +215,7 @@ async function boot() {
     worker
       .request('preview', match.lag ? { ...task.data, balls: [task.data.balls[0]] } : task.data)
       .then((result) => {
-        if (session.acceptPreview(task.id, result)) stage.guide.set(result);
+        if (session.acceptPreview(task.id, result)) stage.guide.set(result, task.data.balls);
       })
       .catch((e) => {
         if (session.acceptPreview(task.id, null)) notice(errorMessage(e));
