@@ -56,7 +56,7 @@ in the in-game help under 音乐、录音与署名.
 The 12 WAVs in src/sounds/ are excerpts from the following recordings. Edits:
 trimmed individual contacts, converted the HQ previews to mono 44.1 kHz PCM16,
 filtered low frequencies, removed DC, faded edges and normalized the peaks.
-Playback varies gain, pitch and stereo position. The quiet felt bed is synthesized.
+Playback varies gain, pitch and stereo position. The felt loop is a separate recorded excerpt (below).
 
 * pocket.wav — adapted from “Pool Ball in pocket.wav” by jtroan, Freesound.
   https://freesound.org/people/jtroan/sounds/241373/
@@ -75,6 +75,33 @@ https://creativecommons.org/publicdomain/zero/1.0/
   https://freesound.org/people/mccarthy@bedmas.com/sounds/42364/
 * rack — “Pool_Table_Break.WAV” by AmberdeMeillon.
   https://freesound.org/people/AmberdeMeillon/sounds/443052/
+
+## Environment and rolling · Freesound
+
+The eight files in src/foley/ are mono edits from the listed HQ previews. The
+short WAVs use 24 kHz PCM16. Changes: selected intervals, filtered, removed DC,
+faded edges or crossfaded loops, normalized and converted. Runtime gain, pitch
+and stereo placement vary. Source recordings are not bundled in full.
+
+* felt.wav — “ae.Billiard Ball Rolling.aif” by Bunyi, Freesound.
+  https://freesound.org/people/Bunyi/sounds/45804/
+  Creative Commons Attribution 4.0 International (CC BY 4.0).
+  https://creativecommons.org/licenses/by/4.0/
+  Only the rolling between hits (0.243–0.626 s) is used; 77 ms equal-power
+  crossfade. Filtered, remixed to mono, resampled and speed-adjusted in play.
+
+The following additional recordings are CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+* murmur.mp3 — “Bar crowd ambience” by wjb_88, Freesound.
+  https://freesound.org/people/wjb_88/sounds/828867/
+  Edited to a 27.94 s loop, band-limited, crossfaded and MP3-encoded at 48 kb/s.
+* step1–4.wav — “Footsteps_Wood_Indoor_ Soft” by Svyato, Freesound.
+  https://freesound.org/people/Svyato/sounds/404799/
+  Four 360 ms excerpts of indoor footsteps on wood.
+* glass1–2.wav — “Glass Clink” by Nightflame, Freesound.
+  https://freesound.org/people/Nightflame/sounds/397597/
+  Two 500 ms excerpts of a glass being set down.
 
 ## Three surface textures (diffuse, JPG, 1K)
 

@@ -163,7 +163,8 @@ export class BallSet {
     const time = duration > 0 ? Math.min(1, t / duration) * n : n,
       frame = Math.min(Math.floor(time), n - 1),
       a = time - frame;
-    let moving = 0;
+    let moving = 0,
+      weightedX = 0;
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i],
         it = this.items[id],
@@ -188,8 +189,13 @@ export class BallSet {
       q.set(f[j + 4], f[j + 6], -f[j + 5], f[j + 3]);
       end.set(f[k + 4], f[k + 6], -f[k + 5], f[k + 3]);
       it.ball.quaternion.copy(q.slerp(end, b).multiply(it.base));
-      moving += (Math.hypot(f[j] - f[k], f[j + 1] - f[k + 1]) * n) / Math.max(0.001, duration);
+      // Contact sound belongs on the felt, not in flight or in a pocket.
+      if (!skipEnd && Math.abs(z - R) < 0.001) {
+        const speed = (Math.hypot(f[j] - f[k], f[j + 1] - f[k + 1]) * n) / Math.max(0.001, duration);
+        moving += speed;
+        weightedX += x * speed;
+      }
     }
-    return moving;
+    return { speed: moving, pan: moving > 0 ? weightedX / moving : 0 };
   }
 }

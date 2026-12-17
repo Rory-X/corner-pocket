@@ -184,7 +184,7 @@ async function boot() {
     $('veil').classList.toggle('musicOnly', open && radio);
     $('title').textContent = radio ? '球馆点唱机' : help ? '操作说明' : '已暂停';
     $('jukebox').hidden = help;
-    if (open) audio.music.setScene('room');
+    if (open) audio.setScene('room');
     $('instructions').hidden = !help;
     $('houseRules').hidden = !help;
     $('pauseActions').hidden = radio || match.mode !== 'duel';
@@ -241,6 +241,19 @@ async function boot() {
     renderMusic();
   }
   const music = audio.music;
+  for (const bus of ['room', 'effects'] as const) {
+    const control = $<HTMLInputElement>(bus + 'Volume');
+    const show = () => {
+      control.value = String(audio.house.levels[bus]);
+      $(bus + 'Level').textContent = control.value + '%';
+    };
+    show();
+    control.oninput = () => {
+      audio.house.setVolume(bus, control.valueAsNumber);
+      show();
+      audio.wake();
+    };
+  }
   const slider = $<HTMLInputElement>('musicVolume');
   function renderMusic() {
     const playing = music.status === 'playing' && !audio.muted;
@@ -474,16 +487,16 @@ async function boot() {
       session.cancel();
     }
   });
-  window.addEventListener('focus', () => music.setFocus(!document.hidden));
-  window.addEventListener('pagehide', () => music.setFocus(false));
-  window.addEventListener('pageshow', () => music.setFocus(!document.hidden && document.hasFocus()));
+  window.addEventListener('focus', () => audio.setFocus(!document.hidden));
+  window.addEventListener('pagehide', () => audio.setFocus(false));
+  window.addEventListener('pageshow', () => audio.setFocus(!document.hidden && document.hasFocus()));
   window.addEventListener('blur', () => {
-    music.setFocus(false);
+    audio.setFocus(false);
     clearInput();
     if ((session.phase !== 'walk' || match.screen !== 'player') && !inactive()) dialog(true);
   });
   document.addEventListener('visibilitychange', () => {
-    music.setFocus(!document.hidden && document.hasFocus());
+    audio.setFocus(!document.hidden && document.hasFocus());
     clearInput();
     previous = performance.now();
   });
@@ -631,7 +644,7 @@ async function boot() {
     const walking = old.x !== session.feet.x || old.y !== session.feet.y;
     const impact = match.tick(now, dt);
     const striking = session.phase === 'stroke' || (session.phase === 'follow' && session.time < 0.74);
-    music.setScene(
+    audio.setScene(
       striking
         ? 'impact'
         : session.phase === 'follow'
@@ -659,7 +672,7 @@ async function boot() {
         audio.impact(e, Math.min(0.045, e.t - origin), cluster);
       }
       const rolling = stage.balls.sample(record, session.time);
-      audio.rolling(session.time >= record.duration ? 0 : rolling);
+      audio.rolling(session.time >= record.duration ? 0 : rolling.speed, rolling.pan);
       match.finish();
     }
     const interactive = match.screen === 'place' || match.screen === 'call';
@@ -686,7 +699,7 @@ async function boot() {
                   ? 'aim'
                   : session.view;
     const hand = match.game?.hand;
-    stage.render(
+    const markWalking = stage.render(
       {
         view,
         lag: match.lag
@@ -713,6 +726,7 @@ async function boot() {
       },
       dt,
     );
+    audio.movement(dt, walking, markWalking);
     hud(now);
     requestAnimationFrame(frame);
   }

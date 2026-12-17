@@ -1,9 +1,11 @@
+import { HouseMix, rollingMix } from './mix.ts';
+import type { MusicScene } from './jukebox.ts';
 import { createRadio } from './radio.ts';
 import type { Fact } from './types.ts';
 
 // These WAV one-shots are edited recordings, not synth patches. Load the bytes early,
 // including when the offline build supplies a data: URL. Do not unlock audio until input.
-const takes = import.meta.glob<string>('../sounds/*.wav', {
+const takes = import.meta.glob<string>(['../sounds/*.wav', '../foley/*.wav', '../foley/*.mp3'], {
   eager: true,
   query: '?url',
   import: 'default',
@@ -21,7 +23,10 @@ export class PoolAudio {
   readonly music = createRadio();
   private context?: AudioContext;
   private master?: GainNode;
-  private bed?: GainNode;
+  readonly house: HouseMix;
+  private focus = true;
+  private bed?: { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode };
+  private rooms?: { room: GainNode; effects: GainNode };
   private samples = new Map<string, AudioBuffer>();
   private voices = new Set<AudioBufferSourceNode>();
   private variation = 0;
@@ -33,6 +38,13 @@ export class PoolAudio {
   muted = false;
   constructor(onFailure = () => {}) {
     this.onFailure = onFailure;
+    let storage: Storage | undefined;
+    try {
+      storage = window.localStorage;
+    } catch {
+      /* file: / private mode */
+    }
+    this.house = new HouseMix(storage);
   }
   wake() {
     if (this.muted || !window.AudioContext) return;
@@ -46,30 +58,37 @@ export class PoolAudio {
         limit.attack.value = 0.002;
         limit.release.value = 0.098;
         this.master = a.createGain();
-        this.master.gain.value = 0.91;
+        this.master.gain.value = this.focus ? 0.91 : 0;
         this.master.connect(limit).connect(a.destination);
+        this.rooms = this.house.bind(a, this.master);
         void Promise.all(
           bank.map(async ({ name, data }) => {
             const bytes = await data;
             if (!bytes) throw new Error(name);
-            this.samples.set(name, await a.decodeAudioData(bytes));
+            const sample = await a.decodeAudioData(bytes);
+            if (name !== 'felt' && name !== 'murmur') {
+              this.samples.set(name, sample);
+              return;
+            }
+            const source = a.createBufferSource(),
+              gain = a.createGain(),
+              pan = a.createStereoPanner();
+            const felt = name === 'felt';
+            source.buffer = sample;
+            source.loop = true;
+            gain.gain.value = 0;
+            source
+              .connect(gain)
+              .connect(pan)
+              .connect(felt ? this.rooms!.effects : this.rooms!.room);
+            if (felt) this.bed = { source, gain, pan };
+            else {
+              pan.pan.value = -0.145;
+              gain.gain.setTargetAtTime(0.27, a.currentTime, 0.59);
+            }
+            source.start();
           }),
         ).catch(() => this.onFailure());
-        // Quiet continuous felt sound only. Never layer pure tones on a recorded transient.
-        const noise = a.createBuffer(1, a.sampleRate * 2, a.sampleRate),
-          data = noise.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-        const src = a.createBufferSource();
-        src.buffer = noise;
-        src.loop = true;
-        const band = a.createBiquadFilter();
-        band.type = 'bandpass';
-        band.frequency.value = 138;
-        band.Q.value = 0.77;
-        this.bed = a.createGain();
-        this.bed.gain.value = 0;
-        src.connect(band).connect(this.bed).connect(this.master);
-        src.start();
       }
       if (this.context.state === 'suspended') void this.context.resume().catch(() => {});
       // A missing decoder must not take the short pool sounds down with it.
@@ -90,26 +109,52 @@ export class PoolAudio {
     this.muted = !this.muted;
     this.music.setMuted(this.muted);
     if (!this.muted) this.wake();
+    if (this.muted) this.stop();
+    this.fadeMaster();
+  }
+  private fadeMaster() {
     if (this.master && this.context)
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.91, this.context.currentTime, 0.012);
+      this.master.gain.setTargetAtTime(
+        !this.focus || this.muted ? 0 : 0.91,
+        this.context.currentTime,
+        0.012,
+      );
+  }
+  setFocus(focus: boolean) {
+    this.focus = focus;
+    this.music.setFocus(focus);
+    if (!focus) this.stop();
+    this.fadeMaster();
+  }
+  setScene(scene: MusicScene) {
+    this.music.setScene(scene);
+    this.house.setScene(scene);
+  }
+  movement(dt: number, player: boolean, mark: boolean) {
+    if (!this.context || this.muted || !this.focus) return;
+    this.house.tick(dt, player, mark, (name, level, pan, rate) =>
+      this.play(name, level, pan, rate, 0, true),
+    );
   }
   stop() {
     for (const v of this.voices) v.stop();
     this.voices.clear();
+    this.house.stop();
     this.rolling(0);
   }
-  rolling(speed: number) {
+  rolling(speed: number, pan = 0) {
     if (!this.context || !this.bed) return;
-    this.bed.gain.setTargetAtTime(
-      Math.min(0.041, Math.sqrt(speed) * 0.017),
-      this.context.currentTime,
-      0.055,
-    );
+    const t = this.context.currentTime;
+    const mix = rollingMix(speed, pan);
+    this.bed.gain.gain.setTargetAtTime(mix.level, t, 0.048);
+    this.bed.source.playbackRate.setTargetAtTime(mix.rate, t, 0.095);
+    this.bed.pan.pan.setTargetAtTime(mix.pan, t, 0.124);
   }
-  private play(name: string, level: number, pan: number, rate: number, delay = 0) {
+  private play(name: string, level: number, pan: number, rate: number, delay = 0, room = false) {
     const a = this.context,
       sample = this.samples.get(name);
-    if (!a || !sample || !this.master || this.muted || this.voices.size >= 18) return;
+    if (!a || !sample || !this.rooms || !this.focus || this.muted || this.voices.size >= (room ? 4 : 18))
+      return;
     const v = a.createBufferSource();
     v.buffer = sample;
     v.playbackRate.value = rate;
@@ -117,7 +162,9 @@ export class PoolAudio {
     gain.gain.value = level;
     const stereo = a.createStereoPanner();
     stereo.pan.value = Math.max(-0.84, Math.min(0.84, pan));
-    v.connect(gain).connect(stereo).connect(this.master);
+    v.connect(gain)
+      .connect(stereo)
+      .connect(room ? this.rooms.room : this.rooms.effects);
     this.voices.add(v);
     v.onended = () => {
       this.voices.delete(v);

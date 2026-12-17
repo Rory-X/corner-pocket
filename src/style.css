@@ -1060,14 +1060,14 @@ h2 {
   gap: 11px;
   font-size: 13px;
 }
-#musicVolume {
+.musicRange input {
   flex: 1;
   min-width: 60px;
   cursor: pointer;
   accent-color: var(--gold);
   height: 20px;
 }
-#musicLevel {
+.musicRange output {
   font-variant-numeric: tabular-nums;
   text-align: right;
   min-width: 3em;

@@ -221,7 +221,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       shade.visible = false;
       patrons(time, overhead, true);
       renderer.render(scene, overhead);
-      return;
+      return false;
     }
     let fov = 50;
     if (lag && view === 'walk') {
@@ -328,6 +328,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     initial = false;
     patrons(time, camera, false);
     renderer.render(scene, camera);
+    return !lag && guest.root.visible && spectator.walking;
   }
   return { render, balls, guide, screenPoint, tablePoint, walker };
 }

@@ -43,6 +43,11 @@ for (const name of samples) {
   const encoded = await readFile('src/sounds/' + name, 'base64');
   assert.ok(js.includes('data:audio/wav;base64,' + encoded), `Missing embedded recording: ${name}`);
 }
+for (const name of (await readdir('src/foley')).filter((n) => /\.(wav|mp3)$/.test(n))) {
+  const encoded = await readFile('src/foley/' + name, 'base64');
+  const mime = name.endsWith('wav') ? 'wav' : 'mpeg';
+  assert.ok(js.includes(`data:audio/${mime};base64,` + encoded), `Missing foley: ${name}`);
+}
 const music = (await readdir('src/music')).filter((name) => name.endsWith('.mp3'));
 assert.ok(music.length >= 3);
 for (const file of music) {
