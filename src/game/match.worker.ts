@@ -3,11 +3,14 @@ import init from '../../vendor/openbilliards/pool_wasm.js';
 import { createEngine } from './physicsClient.ts';
 import type { Request, Reply } from './types.ts';
 
-const loaded = init().then(createEngine);
+const loaded = init()
+  .then(createEngine)
+  .catch(() => null);
 const channel = self as unknown as { postMessage(data: Reply, transfers: ArrayBuffer[]): void };
 self.onmessage = async ({ data: { id, task, data } }: MessageEvent<Request>) => {
   try {
     const engine = await loaded;
+    if (!engine) return channel.postMessage({ id, fault: '物理内核加载失败' }, []);
     const result =
       task === 'setup'
         ? engine.setup()

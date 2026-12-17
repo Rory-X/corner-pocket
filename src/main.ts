@@ -10,7 +10,8 @@ import { followThrough } from './render/stroke.ts';
 import { loadPlayers } from './render/cast.ts';
 import './style.css';
 import { LAYOUT_NAMES, OB_POCKETS, POCKET_NAMES } from './game/constants.ts';
-import { MatchClient } from './game/matchClient.ts';
+import SimulationWorker from './game/match.worker.ts?worker';
+import { MatchClient, WorkerFault } from './game/matchClient.ts';
 import { PoolAudio } from './game/audio.ts';
 import { TableController, type Mode } from './game/controller.ts';
 import { canPlace, choiceText } from './game/duel.ts';
@@ -51,7 +52,7 @@ function question(tag: string, title: string, body: string, answers: HTMLButtonE
   $('ruling').hidden = false;
 }
 async function boot() {
-  const worker = new MatchClient();
+  const worker = new MatchClient(() => new SimulationWorker());
   const [setup, cast, { createStage, walkPosition }] = await Promise.all([
     worker.request('setup', null),
     loadPlayers(),
@@ -387,7 +388,7 @@ async function boot() {
         if (session.acceptPreview(task.id, result)) stage.guide.set(result, task.data.balls);
       })
       .catch((e) => {
-        if (session.acceptPreview(task.id, null)) notice(errorMessage(e));
+        if (session.acceptPreview(task.id, null, e instanceof WorkerFault)) notice(errorMessage(e));
       })
       .finally(() => {
         previewBusy = false;

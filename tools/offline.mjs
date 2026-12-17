@@ -12,7 +12,7 @@ const pack = await build({
   resolve: {
     alias: [
       {
-        find: /^\.\/match\.worker\.ts\?worker$/,
+        find: /^\.\/game\/match\.worker\.ts\?worker$/,
         replacement: resolve('src/game/match.worker.ts') + '?worker&inline',
       },
     ],

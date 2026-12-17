@@ -126,9 +126,9 @@ export class Practice {
     // from a neighbouring ray must not identify the previous ball as a hit.
     return !!this.preview && this.guideAim === this.aim;
   }
-  acceptPreview(id: number, result: Preview | null) {
+  acceptPreview(id: number, result: Preview | null, interrupted = false) {
     if (id !== this.previewId || !this.aiming) return false;
-    this.invalidPose = result === null;
+    this.invalidPose = !interrupted && result === null;
     this.preview = result;
     this.guideAim = this.aim;
     this.lastElevation = result?.elevation ?? 0.05;

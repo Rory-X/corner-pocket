@@ -1,5 +1,6 @@
 import { blank, stamp, lastTurns, restore, type Journal, type Clip, type Entry } from './journal.ts';
 import { afterShot, type Reaction } from './remarks.ts';
+import { WorkerFault } from './matchClient.ts';
 import { lagLayout, startLag, lagTitle, lagSummary, type LagSession } from './lag.ts';
 import { chooseForMark } from './npc.ts';
 import { Duel, type Player, type Plan, type Choice, type Turn } from './duel.ts';
@@ -294,7 +295,7 @@ export class TableController {
       })
       .catch((e) => {
         if (key !== this.revision || !this.stroke.acceptShot(job.id, null)) return;
-        if (this.plan) this.fail(e);
+        if (this.plan || e instanceof WorkerFault) this.fail(e);
         else {
           this.screen = 'player';
           this.driver.notice(String(e instanceof Error ? e.message : e));
@@ -303,14 +304,22 @@ export class TableController {
   }
   private fail(e: unknown) {
     this.error = e instanceof Error ? e.message : String(e);
+    this.revision++;
     this.screen = 'error';
     this.driver.unlock();
   }
   retry() {
-    if (this.screen !== 'error' || (!this.game && !this.lag)) return;
+    if (this.screen !== 'error') return;
+    // After contact the command is already in the journal. Only retry adjudication.
+    if (this.stroke.phase === 'follow' && this.stroke.record) {
+      this.screen = 'rolling';
+      this.finish();
+      return;
+    }
     const shot = this.activeShot,
       plan = this.plan;
     // No penalty for a failed computation. Retry the same committed input, not a new roll.
+    if (!this.game && !this.lag) this.stroke.install(this.stroke.balls);
     this.route();
     if (shot) {
       this.plan = plan;

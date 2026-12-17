@@ -44,5 +44,7 @@ export type Request = {
   [K in keyof Commands]: { id: number; task: K; data: Commands[K]['input'] };
 }[keyof Commands];
 export type Reply =
-  { id: number; result: Commands[keyof Commands]['output'] } | { id: number; error: string };
+  | { id: number; result: Commands[keyof Commands]['output'] }
+  | { id: number; error: string }
+  | { id: number; fault: string };
 export type { Aim, Pocket };
