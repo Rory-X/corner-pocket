@@ -120,6 +120,7 @@
         <div class="hints" id="overhead">
           <span>松开 <kbd>V</kbd> 返回</span>
         </div>
+        <div id="wideHint" class="hints" hidden><span><kbd>空格</kbd>本杆看全桌</span></div>
         <button id="standAction">
           <svg class="mouse" viewBox="0 0 22 30"><use href="#rightMouse" /></svg
           ><span>右键俯身瞄准</span>
@@ -169,6 +170,7 @@
             <label class="musicRange" for="effectsVolume">球桌音效<input type="range" id="effectsVolume" min="0" max="100" step="1" /><output id="effectsLevel" for="effectsVolume"></output></label>
             <label class="musicRange" for="roomVolume">球馆环境<input type="range" id="roomVolume" min="0" max="100" step="1" /><output id="roomLevel" for="roomVolume"></output></label>
           </section>
+          <label id="cameraOption" hidden><span>击球后自动跟拍</span><input type="checkbox" id="autoCamera" /></label>
           <div id="instructions">
             <p>
               走到母球后方，右键俯身。白色光道和虚影表示母球经过的宽度及首碰位置。金圈标出预计首碰的球，不代表击球合法。短光道只提示目标球的初始方向。
@@ -196,6 +198,8 @@
               <dd>B · C（起身后）</dd>
               <dt>播放 / 暂停音乐 · 下一首</dt>
               <dd>J · N</dd>
+              <dt>走位 / 跟拍时按空格</dt>
+              <dd>跳过马克走位 / 本杆回到全桌</dd>
               <dt>全局静音 · 暂停</dt>
               <dd>M · Esc</dd>
             </dl>

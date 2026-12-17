@@ -1,3 +1,4 @@
+import { CameraMode } from './render/camera.ts';
 import { tipLabel, nudge } from './game/aim.ts';
 import { charge } from './game/contract.ts';
 import { followThrough } from './render/stroke.ts';
@@ -54,6 +55,16 @@ async function boot() {
     document.fonts.load('600 36px "Barlow Condensed"').catch(() => []),
   ]);
   const stage = createStage(canvas, setup.geometry, cast);
+  let prefs: Storage | undefined;
+  try {
+    prefs = localStorage;
+  } catch {
+    /* private / file mode */
+  }
+  const cameras = new CameraMode(matchMedia('(prefers-reduced-motion: reduce)').matches, prefs);
+  const tracking = $<HTMLInputElement>('autoCamera');
+  tracking.checked = cameras.enabled;
+  tracking.onchange = () => cameras.set(tracking.checked);
   const keys = new Set<string>();
   let paused = false,
     previewBusy = false,
@@ -81,7 +92,10 @@ async function boot() {
       if (reset) stage.walker.reset();
       stage.balls.rest(balls, reset);
     },
-    begin: (record) => stage.balls.begin(record),
+    begin: (record) => {
+      cameras.reset();
+      stage.balls.begin(record);
+    },
     notice,
     unlock,
   });
@@ -186,6 +200,7 @@ async function boot() {
     $('veil').classList.toggle('musicOnly', open && radio);
     $('title').textContent = radio ? '球馆点唱机' : help ? '操作说明' : '已暂停';
     $('jukebox').hidden = help;
+    $('cameraOption').hidden = help || radio;
     if (open) audio.setScene('room');
     $('instructions').hidden = !help;
     $('houseRules').hidden = !help;
@@ -384,6 +399,11 @@ async function boot() {
     if (e.code === 'Tab') {
       e.preventDefault();
       history(true);
+      return;
+    }
+    if (e.code === 'Space' && session.phase === 'follow' && session.record && !match.lag) {
+      e.preventDefault();
+      cameras.skip(session.record);
       return;
     }
     if (e.code === 'Space' && match.screen === 'approach') {
@@ -703,8 +723,11 @@ async function boot() {
       match.finish();
     }
     const interactive = match.screen === 'place' || match.screen === 'call';
+    const playing = session.phase === 'follow' ? session.record : null;
+    const trackingShot = playing ? cameras.follows(playing) : cameras.enabled;
+    $('wideHint').hidden = !playing || !trackingShot || session.time < 0.27;
     const follow =
-      record && session.phase === 'follow'
+      record && session.phase === 'follow' && trackingShot
         ? followThrough(record, session.aim, session.power, session.time)
         : null;
     const opponent = match.watching || !!((impact || follow !== null) && match.plan);
@@ -729,6 +752,9 @@ async function boot() {
     const markWalking = stage.render(
       {
         view,
+        record: playing ?? undefined,
+        elapsed: session.time,
+        tracking: trackingShot,
         lag: match.lag
           ? { mark: match.lag.mark, draw: match.lagDraw, result: match.lag.result }
           : undefined,

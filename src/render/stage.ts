@@ -1,3 +1,4 @@
+import { director } from './camera.ts';
 import { company } from './company.ts';
 import { makeWalker } from './navigation.ts';
 import { dressed, type Cast } from './cast.ts';
@@ -5,7 +6,7 @@ import type { LagResult } from '../game/lag.ts';
 import * as T from 'three';
 import { H, R } from '../game/constants.ts';
 import { mesh, flat, fade } from './primitives.ts';
-import type { Aim, Ball, Geometry, Point } from '../game/types.ts';
+import type { Aim, Ball, Geometry, Point, Playback } from '../game/types.ts';
 import { finishes, buildTable } from './table.ts';
 import { makeRoom } from './room.ts';
 import { BallSet } from './balls.ts';
@@ -31,6 +32,9 @@ export type Pose = {
   lag?: { mark: Aim; draw: number; result: LagResult | null };
   placing?: { point: Point; ok: boolean; head: boolean };
   interactive?: boolean;
+  record?: Playback;
+  elapsed?: number;
+  tracking?: boolean;
 };
 const Y = new T.Vector3(0, 1, 0);
 export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast: Cast) {
@@ -48,6 +52,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
   overhead.up.set(-1, 0, 0);
   overhead.position.set(0, 3.02, 0);
   overhead.lookAt(0, 0, 0);
+  const shotView = director(geometry);
   const walker = makeWalker();
   const f = finishes();
   const shade = makeRoom(scene, geometry, f);
@@ -106,7 +111,8 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
   let last: View = 'walk',
     time = 0,
     lowering = 0,
-    initial = true;
+    initial = true,
+    establishing = true;
   function resize() {
     const w = Math.max(1, canvas.clientWidth),
       h = Math.max(1, canvas.clientHeight);
@@ -224,10 +230,12 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       return false;
     }
     let fov = 50;
+    if (view !== 'walk' || !lag || !p.tracking || time > 2.4) establishing = false;
     if (lag && view === 'walk') {
-      eye.set(0, 2.26, 3.01);
-      target.set(0, 0.825, 0.124);
-      fov = 49;
+      const intro = establishing ? 1 - T.MathUtils.smoothstep(time, 0.16, 2.35) : 0;
+      eye.set(0.128 * intro, 2.26 + 0.478 * intro, 3.01 + 1.11 * intro);
+      target.set(-0.119 * intro, 0.825 + 0.27 * intro, 0.124 - 0.69 * intro);
+      fov = 49 + intro * 6;
     } else if (lag && (view === 'aim' || view === 'charging')) {
       // Frame both hands in one shot and keep the two directions independent.
       eye.set(-0.063, H + 0.64, 1.615);
@@ -287,24 +295,23 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       target.set(white.x + s * 0.327, H + 0.041 - lift * 0.053, -white.y - c * 0.327);
       fov = 43;
     } else {
-      // A high side view keeps the cue ball and far pockets together, even on a break.
-      offset.set(2.37, 2.72, 1.07).applyAxisAngle(Y, -Math.sign(Math.cos(aim.yaw)) * 0.07);
-      if (Math.sin(aim.yaw) > 0.35) offset.x *= -1;
-      eye.copy(offset);
-      target.set(0, H, 0);
-      fov = 48;
+      const lens = shotView(p.record, p.elapsed ?? 0, aim.yaw, camera.aspect, !!p.tracking);
+      eye.fromArray(lens.eye);
+      target.fromArray(lens.target);
+      fov = lens.fov;
     }
-    fov = Math.max(
-      fov,
-      (2 * Math.atan((Math.tan((fov * Math.PI) / 360) * 1.5) / camera.aspect) * 180) / Math.PI,
-    );
+    if (view !== 'follow')
+      fov = Math.max(
+        fov,
+        (2 * Math.atan((Math.tan((fov * Math.PI) / 360) * 1.5) / camera.aspect) * 180) / Math.PI,
+      );
     const mix =
       initial ||
       view === 'approach' ||
       last === 'approach' ||
       (lag && last !== view && (last === 'walk' || view === 'walk')) ||
       (view === 'opponent' && last !== 'opponent') ||
-      (view === 'follow' && last === 'opponent')
+      (view === 'follow' && (p.record || last === 'opponent'))
         ? 1
         : 1 - Math.exp(-dt * (view === 'aim' || view === 'charging' ? 15 : view === 'follow' ? 10 : 12));
     if ((last === 'aim' || last === 'charging') && view === 'walk') player.root.visible = false;

@@ -1105,3 +1105,33 @@ h2 {
 #game:has(#veil.musicOnly:not([hidden])) :is(#lagInfo, #notice, #standAction, .hints) {
   visibility: hidden;
 }
+
+#cameraOption {
+  display:flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items:center;
+  padding:14px 0;
+  border-bottom:1px solid #e5c7923d;
+  font-size: 14px;
+  cursor:pointer;
+}
+#autoCamera {
+  accent-color: var(--gold);
+  width:18px;
+  height:18px;
+  cursor:pointer;
+}
+#wideHint {
+  display:flex;
+  font-size:13px;
+  opacity:.86;
+  margin-left:auto;
+}
+#wideHint kbd {
+  font:inherit;
+  font-size:12px;
+  padding: 2px 8px;
+  margin-right:4px;
+}
+#game[data-state='follow'] footer { bottom:2.4vh; }
