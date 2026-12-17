@@ -1,3 +1,4 @@
+import { blank, stamp, restore, type Journal, type Clip, type Entry } from './journal.ts';
 import { afterShot, type Reaction } from './remarks.ts';
 import { lagLayout, startLag, lagTitle, lagSummary, type LagSession } from './lag.ts';
 import { chooseForMark } from './npc.ts';
@@ -29,6 +30,7 @@ export type Driver = {
   begin: (record: Playback) => void;
   notice: (message: string, ms?: number) => void;
   unlock: () => void;
+  save?: (book: Journal) => void;
 };
 export class TableController {
   readonly stroke: Practice;
@@ -42,6 +44,36 @@ export class TableController {
   elapsed = 0;
   plan: Plan | null = null;
   private past = { player: 0, npc: 0 };
+  private book: Journal | null = null;
+  clips: Clip[] = [];
+  private checkpoint(e?: Entry) {
+    if (!this.book) return;
+    if (e) this.book.entries.push(e);
+    try {
+      this.driver.save?.(this.book);
+    } catch {
+      /* Storage is optional, not a scoring condition. */
+    }
+  }
+  async resume(data: string) {
+    const token = this.revision;
+    const state = await restore(data, this.setup, this.driver);
+    if (this.revision !== token) return false;
+    this.game = state.game;
+    this.lag = state.lag;
+    this.mode = 'duel';
+    this.clips = state.clips;
+    this.book = state.book;
+    this.past = state.book.past;
+    this.run = state.run;
+    this.lastRemark = state.lastRemark;
+    if (this.lag?.result) {
+      this.stroke.reset('break');
+      this.stroke.install(state.lagBalls);
+    }
+    this.route(!this.lag?.result);
+    return true;
+  }
   get score() {
     const winner = this.game?.winner;
     return {
@@ -60,11 +92,13 @@ export class TableController {
   concede() {
     if (!this.canConcede) return;
     this.game!.concede('player');
+    this.checkpoint({ op: 'concede' });
     this.route();
   }
   resolveStall(accept: boolean) {
     if (this.screen !== 'deadlock' || !this.game) return;
     const text = this.game.resolveStall(accept);
+    this.checkpoint({ op: 'stall', accept });
     this.route(accept);
     this.driver.notice(text, 3400);
   }
@@ -77,6 +111,7 @@ export class TableController {
       return;
     }
     g.declareSafety(!g.safety);
+    this.checkpoint({ op: 'defend', on: g.safety });
     this.driver.notice(g.safety ? '本杆声明防守，合法进球也换手' : '已取消防守声明', 1800);
   }
   private waiting = false;
@@ -122,6 +157,8 @@ export class TableController {
   start(mode: Mode, first?: Player, seed = Math.floor(Math.random() * 4294967296)) {
     this.past = { player: 0, npc: 0 };
     this.mode = mode;
+    this.clips = [];
+    this.book = mode === 'duel' ? blank(this.setup, seed, first) : null;
     this.run = 0;
     this.lastRemark = -5;
     this.game = mode === 'duel' && first ? new Duel(this.setup.rack, first, seed) : null;
@@ -133,12 +170,17 @@ export class TableController {
     const lag = this.lag;
     if (this.screen !== 'lag-result' || !lag?.result) return;
     const first = lag.result.winner;
+    this.checkpoint({ op: 'continue' });
     if (!first) {
       this.lag = startLag(lag.seed, lag);
       this.route(true);
       return;
     }
+    const book = this.book,
+      clips = this.clips;
     this.start('duel', first, lag.seed);
+    this.book = book;
+    this.clips = clips;
     this.game!.history.push(...lag.history);
     this.driver.notice(`首局　·　${this.game!.action}`);
   }
@@ -147,6 +189,8 @@ export class TableController {
     const { player, npc } = this.score;
     this.start('duel', this.game.winner);
     this.past = { player, npc };
+    this.book!.past = this.past;
+    this.checkpoint();
     this.driver.notice(`胜方开球　·　${this.game!.action}`);
   }
   private route(reset = false) {
@@ -189,23 +233,27 @@ export class TableController {
     const g = this.game;
     if (!g || this.screen !== 'choose') return;
     const text = g.choose(choice);
+    this.checkpoint({ op: 'choose', choice });
     this.route(g.breaking);
     this.driver.notice(text, 3600);
   }
   requestSpot(id: number) {
     if (this.screen !== 'place' || !this.game) return;
     const text = this.game.requestSpot(id);
+    this.checkpoint({ op: 'spot', id });
     this.route();
     this.driver.notice(text);
   }
   place(p: Point) {
     if (this.screen !== 'place' || !this.game) return;
     this.game.place(p);
+    this.checkpoint({ op: 'place', point: { x: p.x, y: p.y } });
     this.route();
   }
   call(p: Pocket) {
     if (this.screen !== 'call' || !this.game) return;
     this.game.call(p);
+    this.checkpoint({ op: 'call', pocket: p });
     this.route();
     this.driver.notice(`黑八指定${POCKET_NAMES[p]}　·　按 C 可改选`);
   }
@@ -215,6 +263,7 @@ export class TableController {
     if (which === 'call' && g.called) g.called = undefined;
     else if (which === 'place' && g.hand) g.reposition();
     else return;
+    this.checkpoint({ op: 'undo', what: which });
     this.route();
   }
   release(now: number) {
@@ -270,13 +319,17 @@ export class TableController {
     const g = this.game!,
       key = this.revision;
     if (g.pending) {
-      const text = g.choose(chooseForMark(g));
+      const choice = chooseForMark(g);
+      const text = g.choose(choice);
+      this.checkpoint({ op: 'choose', choice });
       this.route(g.breaking);
       this.driver.notice(text, 3500);
       return;
     }
     if (g.headSpotOptions.length) {
-      const text = g.requestSpot(g.headSpotOptions[0]);
+      const id = g.headSpotOptions[0];
+      const text = g.requestSpot(id);
+      this.checkpoint({ op: 'spot', id });
       this.route();
       this.driver.notice(text);
       return;
@@ -318,7 +371,41 @@ export class TableController {
     if (this.screen === 'approach' && this.elapsed >= this.walkSeconds) this.skipApproach();
     if (this.screen === 'lining' && this.plan && this.elapsed >= 2.18)
       this.submit(this.stroke.computerStroke(this.plan.shot));
-    return this.stroke.advance(now, this.stroke.phase === 'stroke' ? Math.min(0.06, dt) : dt);
+    const impulse = this.stroke.advance(now, this.stroke.phase === 'stroke' ? Math.min(0.06, dt) : dt);
+    const record = this.stroke.record,
+      shot = this.activeShot;
+    // Only contact commits. A held or cancelled cue does not count. Reloading
+    // during a rolling shot settles this same command once instead of rerolling.
+    if (impulse && record && shot) {
+      const digest = stamp(record),
+        actor = this.game?.turn ?? 'player';
+      const title = this.lag
+        ? `比球 ${this.lag.attempt}`
+        : this.game
+          ? `第 ${this.game.shots + 1} 杆　·　${actor === 'player' ? '你' : '马克'}`
+          : `练习　·　第 ${this.clips.length + 1} 杆`;
+      const clip: Clip = {
+        balls: this.stroke.balls,
+        actor,
+        shot,
+        stamp: digest,
+        title,
+        mark: this.lag?.mark,
+      };
+      this.clips.push(clip);
+      if (this.lag) this.checkpoint({ op: 'lag', shot, stamp: digest });
+      else if (this.game)
+        this.checkpoint({
+          op: 'strike',
+          actor,
+          shot,
+          stamp: digest,
+          called: this.plan?.called,
+          place: this.plan?.place,
+          safety: this.plan?.safety,
+        });
+    }
+    return impulse;
   }
   finish() {
     const s = this.stroke,

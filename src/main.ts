@@ -1,3 +1,4 @@
+import { savedTable, unpack } from './game/journal.ts';
 import { script, type Reaction } from './game/remarks.ts';
 import { CameraMode } from './render/camera.ts';
 import { tipLabel, nudge } from './game/aim.ts';
@@ -62,6 +63,15 @@ async function boot() {
   } catch {
     /* private / file mode */
   }
+  const archive = savedTable(prefs);
+  let saved = archive.read();
+  let saveProblem = prefs ? '' : '浏览器未开放本地存储';
+  let loadingSave = false,
+    offeringSave = false;
+  function saveError(error: unknown) {
+    saveProblem = errorMessage(error);
+    notice('自动保存不可用，本次仍可继续游戏。', 3200);
+  }
   const cameras = new CameraMode(matchMedia('(prefers-reduced-motion: reduce)').matches, prefs);
   const tracking = $<HTMLInputElement>('autoCamera');
   tracking.checked = cameras.enabled;
@@ -88,6 +98,14 @@ async function boot() {
     lag: (shot, mark) => worker.request('lag', { shot, mark }),
     plan: (turn) => worker.request('npc', turn),
     play: (balls, shot) => worker.request('play', { balls, shot }),
+    save: (book) => {
+      if (saveProblem) return;
+      try {
+        saved = archive.write(book);
+      } catch (err) {
+        saveError(err);
+      }
+    },
     approach: stage.walker.approach,
     rest: (balls, reset) => {
       if (reset) stage.walker.reset();
@@ -139,18 +157,87 @@ async function boot() {
       /* Middle drag fallback */
     }
   }
-  function reset(name: Mode) {
-    clearInput();
-    layoutMenu(false);
-    paused = confirming = false;
-    $('veil').hidden = $('ruling').hidden = $('notice').hidden = true;
-    match.start(name);
+  function displayMode(name: Mode) {
     viewKey = '';
     const title = name === 'duel' ? '八球对抗 · 马克' : LAYOUT_NAMES[name];
     $('layoutName').textContent = title;
     $('resetLabel').textContent = name === 'duel' ? '重新挑战' : '重摆';
     layoutBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layout === name)));
     if (name !== 'duel') notice(`${title}　·　已重新摆球`, 1800);
+  }
+  function reset(name: Mode, booting = false) {
+    clearInput();
+    layoutMenu(false);
+    paused = confirming = false;
+    $('veil').hidden = $('ruling').hidden = $('notice').hidden = true;
+    offeringSave = false;
+    if (name === 'duel' && !booting && saved) {
+      try {
+        archive.clear();
+        saved = null;
+        saveProblem = '';
+      } catch (err) {
+        saveError(err);
+      }
+    }
+    match.start(name);
+    displayMode(name);
+    canvas.focus();
+  }
+  function offerSave() {
+    if (!saved || loadingSave) return;
+    layoutMenu(false);
+    clearInput();
+    unlock();
+    confirming = offeringSave = true;
+    const data = saved;
+    const practice = () => reset('drill');
+    const fresh = () =>
+      question('本机存档', '清除本桌记录并重新比球？', '当前对局、回放和累计比分会被清除。', [
+        button('返回', offerSave),
+        button('清除并重新挑战', () => reset('duel')),
+      ]);
+    const rejected = (error: unknown) => {
+      loadingSave = false;
+      question('本机存档', '暂时无法恢复', `${errorMessage(error)}。原记录未改动，可先进入练习台。`, [
+        button('进入练习台', practice),
+        button('重试', offerSave),
+        button('重新挑战', fresh),
+      ]);
+    };
+    const resume = async () => {
+      if (loadingSave) return;
+      loadingSave = true;
+      question('本机存档', '正在复核对局', '逐杆核对球位与判罚，请稍候。', []);
+      try {
+        if (!(await match.resume(data))) throw Error('已切换球桌');
+        loadingSave = offeringSave = false;
+        displayMode('duel');
+        backToPlay();
+        if (match.game && !match.game.winner && !match.game.pending && !match.game.stall.offer) {
+          const next = match.game.turn === 'npc' ? '马克的回合' : match.game.action;
+          notice(`已续局　·　${next}`, 2450);
+        }
+      } catch (error) {
+        rejected(error);
+      }
+    };
+    try {
+      const book = unpack(data, setup);
+      const strokes = book.entries.filter((e) => e.op === 'strike').length;
+      const stage =
+        book.first || book.entries.at(-1)?.op === 'continue' || strokes
+          ? `第 ${book.past.player + book.past.npc + 1} 局　·　已出杆 ${strokes} 次`
+          : '首局比球';
+      question(
+        'CORNER POCKET　/　本机存档',
+        '继续上次的对局？',
+        `${stage}\n恢复时会复算已出杆的球路，未出杆的蓄力会取消。`,
+        [button('继续对局', resume), button('重新挑战', fresh), button('先去练习', practice)],
+      );
+    } catch (error) {
+      rejected(error);
+    }
   }
   function advanceLag() {
     if (inactive() || match.screen !== 'lag-result') return;
@@ -168,6 +255,10 @@ async function boot() {
   }
   function change(name: Mode) {
     if (inactive()) return;
+    if (name === 'duel' && match.mode !== 'duel' && saved) {
+      offerSave();
+      return;
+    }
     if (name === 'duel' && match.game?.winner) {
       match.rematch();
       return;
@@ -187,7 +278,11 @@ async function boot() {
     question(
       'CORNER POCKET',
       name === 'duel' ? '重新争夺开球权？' : '退出本局对抗？',
-      '当前球局和记录不会保留。',
+      name === 'duel'
+        ? '本桌对局、回放和累计比分会清除。'
+        : saved && !saveProblem
+          ? '当前对局已保存在本机，按 4 可以回来。'
+          : '离开后本局无法恢复。',
       [
         button('继续本局', backToPlay),
         button(name === 'duel' ? '重新挑战' : '切到练习台', () => reset(name)),
@@ -210,6 +305,16 @@ async function boot() {
     $('concede').hidden = !match.canConcede || help;
     $('matchScore').hidden = !match.game || radio || help;
     $('matchScore').textContent = match.scoreText;
+    $('savedState').hidden = radio || help;
+    $('savedState').textContent = saveProblem
+      ? `自动保存不可用 · ${saveProblem}`
+      : match.mode === 'duel'
+        ? saved
+          ? '已自动保存至本机'
+          : '首次出杆后自动保存'
+        : saved
+          ? '练习不覆盖对抗存档，按 4 继续对局'
+          : '练习不自动保存';
     $('fresh').textContent = match.game?.winner ? '再来一局' : '重新挑战';
     if (open) {
       unlock();
@@ -389,6 +494,10 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Tab' && !inactive()) e.preventDefault();
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    if (offeringSave) {
+      if (e.code === 'Escape' && !loadingSave) reset('drill');
+      return;
+    }
     if (e.code === 'Escape') {
       if (confirming) backToPlay();
       else if (!$('layouts').hidden) layoutMenu(false);
@@ -836,8 +945,9 @@ async function boot() {
     hud(now);
     requestAnimationFrame(frame);
   }
-  reset('duel');
+  reset('duel', true);
   frame(performance.now());
+  if (saved) offerSave();
   $('loading').hidden = true;
 }
 void boot().catch(fail);

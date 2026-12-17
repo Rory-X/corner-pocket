@@ -1,8 +1,8 @@
 # Corner Pocket · 街角台球馆
 
-**0.8.0 / 八球对抗试玩版** · PC 键鼠 · 单机 · 默认对手马克
+**0.8.1 / 八球对抗试玩版** · PC 键鼠 · 单机 · 默认对手马克
 
-用支持 WebGL 2 的桌面浏览器打开 **[CornerPocket.html](CornerPocket.html)**，不用安装、启动服务或联网。它内含游戏、3D 材质、五套骨骼角色、字体、物理 Worker、WASM、音样、三首音乐和许可。网页托管请用 `dist/`；开发用的 `index.html` 不是双击版。刷新或关闭会结束当前球局。首次从 Git 检出后，请先按下文运行 `npm ci` 和 `npm run build` 生成离线版。
+用支持 WebGL 2 的桌面浏览器打开 **[CornerPocket.html](CornerPocket.html)**，不用安装、启动服务或联网。它内含游戏、3D 材质、五套骨骼角色、字体、物理 Worker、WASM、音样、三首音乐和许可。网页托管请用 `dist/`；开发用的 `index.html` 不是双击版。八球对抗首次触球后尝试自动保存到当前浏览器。刷新后可选择继续；练习台不会覆盖对抗存档。首次从 Git 检出后，请先按下文运行 `npm ci` 和 `npm run build` 生成离线版。
 
 ## 先试这三件事
 
@@ -38,10 +38,11 @@
 - **架杆与送杆**：[支撑点](src/render/stance.ts)按常规、贴库和远台选手架或架杆器，近库短手架会缩短球杆的可见后拉距离，不削弱满力。换力度或取消蓄力时清空旧光道，保留同一瞄准的抬杆角度。[送杆](src/render/stroke.ts)只读取已经开始播放的母球位置；最多保留击球机位 176 毫秒，快撞球则提前切走，比球仍直接看俯视。
 - **街角夜场**：[环境光](src/render/lighting.ts)在初始化时烘焙地板光斑、柜台灯带和遮蔽；[街景](src/render/night.ts)按相机方向采样近楼和远楼。后墙的点唱机、球馆黑板是[场景道具](src/render/lounge.ts)，点歌仍用右上角的音符。[三位背景角色](src/render/company.ts)在首帧后加载，只在镜头内更新，不参与比赛；俯视隐藏。主桌的动态接触阴影共用一次绘制。
 - **击球跟拍**：[运镜](src/render/camera.ts)以已经播放的球位和事件确定机位，普通出杆会由全桌过渡到运动球，母球停住后也保留在画面里。散球、快球和离台风险时放宽镜头，进袋后短暂保留袋口；比球仍用横向俯视。`空格` 不会加速、重算或提前判罚。开场略看球馆全景，直接右键即可俯身。
+- **本机续局**：[本桌日志](src/game/journal.ts)保留当前局的指令、选择与此前比分。相同浏览器与来源中按 `4` 可从练习返回。恢复时在独立球局验证版本、逐杆复算事件与落点，全部匹配后再安装。已经触球的杆复算到停稳；俯身、未释放蓄力和临时走位不恢复。默认上限 400 杆、2,000 项操作、768 KiB 日志；超限、无存储权限或检测到别的标签修改时不继续覆盖，并提示。校验用于发现损坏，不防篡改。离线 HTML 与托管页面的存储互不保证共享。重新挑战清除本桌，浏览器清理数据也会清除存档。
 - **实时建模**：[球馆](src/render/room.ts)、[球桌](src/render/table.ts)、[球和姿态](src/render/balls.ts)、[球杆与架杆器](src/render/actors.ts)、[服饰及配件](src/render/cast.ts)、[镜头](src/render/stage.ts)。主桌 2.54 × 1.27 m，球直径 57.15 mm。库边与袋角读引擎几何，木材与砖墙为本地 CC0 贴图。手架会尝试避开其他球，但极端贴库和拥挤球位仍可能穿插。
 - **点唱机**：首次交互后播放 Kevin MacLeod 的《George Street Shuffle》《C-Funk》《Hep Cats》（CC BY 4.0）。[播放器](src/game/jukebox.ts)仅使用一个媒体元素，按需加载、自动轮播，换台和再来一局不重启曲目。俯身及出杆时压低伴奏，失焦暂停。音量、开关与曲目保存在浏览器本地，存储受限时仅本次有效。
 - **音效**：[12 个录音片段](src/sounds/) 由 [Web Audio](src/game/audio.ts) 触发，球碰球有轻、中、重各两种，另有三档杆头以及碰库、散球、落袋。根据碰撞速度变化调音量，限制密集叠音。滚动声取自实录的两次碰撞之间，音量和音调跟随球速，声像按台面上各球的速度加权。另有[环境与滚动录音](src/foley/)共 8 份：[混音](src/game/mix.ts)控制低声交谈、木地板脚步与偶发的杯具轻响。瞄准和击球时压低人声，并停止触发脚步和杯具；音量可独立保存。来源与加工见[资源和署名](public/licenses/CREDITS.md)及游戏内 `H` → 音乐、录音与署名。
-- **测试口径**：`npm test` 运行 [设计契约](docs/spec/verify.mts)、[单杆回归](tests/first-shot.mjs)、[比赛与音样回归](tests/duel.mjs)、[开球权回归](tests/lag.mjs)、[音乐回归](tests/music.mjs)、[首碰标记回归](tests/contact.mjs)、[模型与关节回归](tests/characters.mjs)、[架杆与送杆回归](tests/stroke.mjs)、[绕台与跳过回归](tests/navigation.mjs)、[球馆回归](tests/hall.mjs)、[混音与环境录音回归](tests/mix.mjs)、[精调与一百杆回归](tests/precision.mjs)、[跟拍投影回归](tests/camera.mjs)、[战术与执行误差回归](tests/tactics.mjs)、[对白回归](tests/remarks.mjs)、[连续比赛回归](tests/series.mjs)。稀有判例使用构造事件；另用真实 WASM 计算 10 局固定种子自对弈，逐杆检查摆球、指袋与胜负。脚本不代表玩家胜率、主观音色或硬件帧率。
+- **测试口径**：`npm test` 运行 [设计契约](docs/spec/verify.mts)、[单杆回归](tests/first-shot.mjs)、[比赛与音样回归](tests/duel.mjs)、[开球权回归](tests/lag.mjs)、[音乐回归](tests/music.mjs)、[首碰标记回归](tests/contact.mjs)、[模型与关节回归](tests/characters.mjs)、[架杆与送杆回归](tests/stroke.mjs)、[绕台与跳过回归](tests/navigation.mjs)、[球馆回归](tests/hall.mjs)、[混音与环境录音回归](tests/mix.mjs)、[精调与一百杆回归](tests/precision.mjs)、[跟拍投影回归](tests/camera.mjs)、[战术与执行误差回归](tests/tactics.mjs)、[对白回归](tests/remarks.mjs)、[连续比赛回归](tests/series.mjs)、[恢复与损坏回归](tests/journal.mjs)。稀有判例使用构造事件；另用真实 WASM 计算 10 局固定种子自对弈，逐杆检查摆球、指袋与胜负。脚本不代表玩家胜率、主观音色或硬件帧率。
 
 ## 开发与构建
 

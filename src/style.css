@@ -1176,3 +1176,10 @@ h2 {
 #matchScore { color: var(--gold); margin: -4px 0 15px; font-variant-numeric: tabular-nums; }
 #pauseActions button { min-width: 100px; }
 #pauseActions #concede:not(:hover) {color: #ffc6a3;}
+
+#savedState {
+  color: #dec8a6;
+  font-size: 13px;
+  margin: 16px 0 -6px;
+  line-height: 1.5;
+}
