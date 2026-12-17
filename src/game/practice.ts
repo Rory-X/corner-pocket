@@ -18,6 +18,7 @@ export const gap = (feet: Point) =>
 const atRest = 0.022;
 export const drawAt = (power: number) => atRest + power * 0.164;
 const motionTime = 0.16;
+type Sight = { id: number; aim: Aim; time: number };
 
 /** Shared stroke clock. Practice records its own results; duels pass the same result to the referee. */
 export class Practice {
@@ -41,6 +42,8 @@ export class Practice {
   private invalidPose = false;
   private lastElevation = 0.05;
   private guideAim = centred();
+  private inFlight?: Sight;
+  private sampled?: Sight & { guide: Preview };
   preview: Preview | null = null;
   needsPreview = false;
   power = 0;
@@ -65,6 +68,7 @@ export class Practice {
 
   reset(name: Layout) {
     this.generation++;
+    this.clearSight();
     this.layout = name;
     this.phase = 'walk';
     this.overhead = false;
@@ -84,6 +88,7 @@ export class Practice {
   }
   // Install the adjudicated table, invalidating every previous preview / submission.
   install(balls: Ball[]) {
+    this.clearSight();
     this.generation++;
     this.previewId++;
     this.hold.cancel();
@@ -109,11 +114,35 @@ export class Practice {
     this.previewId++;
     this.needsPreview = true;
   }
-  takePreview() {
+  clearSight() {
+    this.inFlight = this.sampled = undefined;
+  }
+  // In a mouse sweep input often advances again before the worker returns.
+  // Present a complete sampled frame, never a new cue bearing with an old halo.
+  // Do not buffer large turns, tip controls, discrete nudges or power changes.
+  sight(now: number) {
+    if (!this.aiming || this.overhead) return null;
+    if (this.aligned) return { aim: this.aim, guide: this.preview! };
+    const frame = this.sampled;
+    if (
+      this.phase === 'aim' &&
+      frame &&
+      now - frame.time <= 35 &&
+      Math.abs(frame.aim.yaw - this.aim.yaw) < 0.025
+    )
+      return frame;
+    // From here we render the unassisted live bearing. An older reply cannot
+    // rewind an already presented turn, even when the worker is overloaded.
+    this.sampled = undefined;
+    if (this.inFlight?.aim !== this.aim) this.inFlight = undefined;
+    return null;
+  }
+  takePreview(now = performance.now()) {
     if (!this.aiming || !this.needsPreview || this.overhead) return null;
     this.needsPreview = false;
     const power = this.phase === 'charging' ? this.power : previewPower;
     this.lastPower = power;
+    if (this.phase === 'aim') this.inFlight = { id: this.previewId, aim: this.aim, time: now };
     return { id: this.previewId, data: { balls: this.balls, shot: { ...this.aim, power } } };
   }
   // Changing power invalidates the trajectory and halo, but not the clearance
@@ -127,6 +156,13 @@ export class Practice {
     return !!this.preview && this.guideAim === this.aim;
   }
   acceptPreview(id: number, result: Preview | null, interrupted = false) {
+    if (this.inFlight?.id === id) {
+      this.sampled =
+        result && this.phase === 'aim' && !this.overhead
+          ? { ...this.inFlight, guide: result }
+          : undefined;
+      this.inFlight = undefined;
+    }
     if (id !== this.previewId || !this.aiming) return false;
     this.invalidPose = !interrupted && result === null;
     this.preview = result;
@@ -136,6 +172,7 @@ export class Practice {
   }
   toggleAim() {
     if (this.overhead) return;
+    this.clearSight();
     if (this.phase === 'charging') {
       this.cancel();
       return;
@@ -154,6 +191,7 @@ export class Practice {
     }
   }
   peek(on: boolean) {
+    if (on) this.clearSight();
     if (!on || this.phase === 'walk' || this.phase === 'aim') this.overhead = on;
   }
   move(dx: number, dy: number, fine: boolean, tip: boolean) {
@@ -165,6 +203,7 @@ export class Practice {
     }
     if (this.phase !== 'aim') return;
     if (tip) {
+      this.clearSight();
       this.aim = moveTip(this.aim, dx, dy, fine);
     } else {
       if (!dx) return;
@@ -181,6 +220,7 @@ export class Practice {
   }
   center() {
     if (!this.overhead && this.phase === 'aim') {
+      this.clearSight();
       this.aim = { ...centred(), yaw: this.aim.yaw };
       this.dirty();
     }
@@ -189,6 +229,7 @@ export class Practice {
     if (this.overhead || this.phase !== 'aim') return;
     if (this.invalidPose) return '当前方向无法出杆，请调整站位或击点';
     if (!this.hold.press(this.aim, now, 0)) return;
+    this.clearSight();
     this.phase = 'charging';
     // Discard the reference-power target before the first low-power preview arrives.
     this.preview = null;

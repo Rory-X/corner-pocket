@@ -16,7 +16,7 @@ import { PoolAudio } from './game/audio.ts';
 import { TableController, type Mode } from './game/controller.ts';
 import { canPlace, choiceText } from './game/duel.ts';
 import { lagTitle, lagSummary } from './game/lag.ts';
-import type { Point } from './game/types.ts';
+import type { Point, Preview } from './game/types.ts';
 import type { View } from './render/stage.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -378,14 +378,14 @@ async function boot() {
       now - lastPreview < (session.phase === 'charging' ? 36 : 14)
     )
       return;
-    const task = session.takePreview();
+    const task = session.takePreview(now);
     if (!task) return;
     lastPreview = now;
     previewBusy = true;
     worker
       .request('preview', match.lag ? { ...task.data, balls: [task.data.balls[0]] } : task.data)
       .then((result) => {
-        if (session.acceptPreview(task.id, result)) stage.guide.set(result, task.data.balls);
+        session.acceptPreview(task.id, result);
       })
       .catch((e) => {
         if (session.acceptPreview(task.id, null, e instanceof WorkerFault)) notice(errorMessage(e));
@@ -596,6 +596,7 @@ async function boot() {
     const delta = nudge(e.code, tip);
     if (delta && session.phase === 'aim' && !session.overhead) {
       e.preventDefault();
+      session.clearSight();
       const message = session.move(delta.dx, delta.dy, !tip || e.shiftKey, tip);
       if (message) notice(message, 1100);
       updatePreview(performance.now());
@@ -873,6 +874,7 @@ async function boot() {
     forceBar.style.transform = `scaleX(${session.power})`;
     $('power').classList.toggle('feather', session.phase === 'charging' && session.power >= charge.edge);
   }
+  let drawnGuide: Preview | undefined;
   function frame(now: number) {
     const dt = Math.max(0, Math.min(0.25, (now - previous) * 0.001));
     previous = now;
@@ -954,6 +956,11 @@ async function boot() {
                   ? 'aim'
                   : session.view;
     const hand = match.game?.hand;
+    const sight = match.userInput ? session.sight(now) : null;
+    if (sight && drawnGuide !== sight.guide) {
+      stage.guide.set(sight.guide, session.balls);
+      drawnGuide = sight.guide;
+    }
     const markWalking = stage.render(
       {
         view,
@@ -970,11 +977,11 @@ async function boot() {
         tilt: session.tilt,
         walking,
         white: session.balls.find((b) => !b.id) ?? { id: 0, x: 0, y: 0 },
-        aim: match.plan?.shot ?? session.aim,
-        elevation: match.plan?.elevation ?? session.elevation,
+        aim: match.plan?.shot ?? sight?.aim ?? session.aim,
+        elevation: match.plan?.elevation ?? sight?.guide.elevation ?? session.elevation,
         draw: follow ?? (opponent ? match.npcDraw : session.draw),
         loweringCue: session.phase === 'aim',
-        showGuide: match.userInput && session.aiming && session.aligned,
+        showGuide: !!sight,
         interactive,
         approachTime: match.screen === 'approach' ? match.elapsed : undefined,
         npcTime: opponent ? match.elapsed : undefined,

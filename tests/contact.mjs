@@ -90,3 +90,70 @@ test('contact marker: switching to live power, cancelling and releasing never ex
   assert.ok(!s.aiming);
   assert.equal(s.acceptPreview(stale.id, engine.preview(drill, shot)), false);
 });
+test('continuous mouse input: camera, cue and halo have a single sampled bearing even when output arrives one frame behind', () => {
+  const s = new Practice(setup);
+  s.toggleAim();
+  let hits = 0,
+    misses = 0;
+  for (let i = 0; i < 90; i++) {
+    const time = i * 16.7;
+    const previous = s.takePreview(time);
+    const guide = engine.preview(previous.data.balls, previous.data.shot);
+    s.move(2.5, 0, false, false);
+    assert.equal(s.acceptPreview(previous.id, guide), false);
+    assert.ok(!s.aligned);
+    const sample = s.sight(time + 16);
+    assert.equal(sample.aim.yaw, previous.data.shot.yaw);
+    assert.equal(sample.guide, guide);
+    if (guide.first.length) hits++;
+    else misses++;
+  }
+  assert.ok(hits && misses);
+  const raw = s.aim;
+  s.press(1600);
+  assert.equal(s.sight(1601), null);
+  assert.equal(s.release(1910).data.shot.yaw, raw.yaw);
+});
+test('a late pose cannot rewind a large turn, follow a new tip, cross stances, or persist after a timeout', () => {
+  for (const op of [
+    'large',
+    'tip',
+    'nudge',
+    'center',
+    'cancel',
+    'stand',
+    'reset',
+    'timeout',
+    'overhead',
+    'live',
+  ]) {
+    const s = new Practice(setup);
+    s.toggleAim();
+    const task = s.takePreview(10);
+    const g = engine.preview(task.data.balls, task.data.shot);
+    s.move(1, 0, false, false);
+    if (op === 'large') s.move(40, 0, false, false);
+    if (op === 'tip') s.move(1, 0, false, true);
+    if (op === 'nudge') s.clearSight();
+    if (op === 'center') s.center();
+    if (op === 'cancel') {
+      s.press(11);
+      s.cancel();
+    }
+    if (op === 'stand') {
+      s.toggleAim();
+      s.toggleAim();
+    }
+    if (op === 'reset') {
+      s.reset('break');
+      s.toggleAim();
+    }
+    if (op === 'overhead') {
+      s.peek(true);
+      s.peek(false);
+    }
+    if (op === 'live') assert.equal(s.sight(13), null);
+    s.acceptPreview(task.id, g);
+    assert.equal(s.sight(op === 'timeout' ? 50 : 16), null, op);
+  }
+});
