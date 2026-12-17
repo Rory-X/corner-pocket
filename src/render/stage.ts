@@ -1,3 +1,4 @@
+import { company } from './company.ts';
 import { makeWalker } from './navigation.ts';
 import { dressed, type Cast } from './cast.ts';
 import type { LagResult } from '../game/lag.ts';
@@ -50,6 +51,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
   const walker = makeWalker();
   const f = finishes();
   const shade = makeRoom(scene, geometry, f);
+  const patrons = company(scene, f);
   const table = buildTable(scene, geometry, f);
   table.name = 'Table 01';
   chalkBlock(scene, [0.725, H + 0.0469, 0.86]);
@@ -217,6 +219,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       overhead.bottom = -half;
       overhead.updateProjectionMatrix();
       shade.visible = false;
+      patrons(time, overhead, true);
       renderer.render(scene, overhead);
       return;
     }
@@ -323,6 +326,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     shade.visible = view !== 'follow' && camera.position.y < 2.12;
     last = view;
     initial = false;
+    patrons(time, camera, false);
     renderer.render(scene, camera);
   }
   return { render, balls, guide, screenPoint, tablePoint, walker };

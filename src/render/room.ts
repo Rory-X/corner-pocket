@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { floorSize, lightFloor, houseLights, bakeShelves, polish } from './lighting.ts';
+import { loungeDetails } from './lounge.ts';
+import { windowPanorama } from './night.ts';
 import { H } from '../game/constants.ts';
 import type { Geometry } from '../game/types.ts';
 import {
@@ -25,11 +28,11 @@ import {
 } from './primitives.ts';
 import { buildTable, type Finishes } from './table.ts';
 
-const amber = 0xffb35f;
 const dark = surface(0x17171b, 0.4, 0.5),
   bulb = unlit(0xffe4a5),
   strip = unlit(0xffb45a),
   soft = fade(0xff7c21, 0.34, true);
+soft.userData.bakeFade = true;
 function brassShade(root: Parent, x: number, z: number, y: number, m: Mat, r: number) {
   const p = group(root, x, y, z);
   cyl(p, dark, 0, (3.52 - y) / 2, 0, 0.009, 3.52 - y);
@@ -124,14 +127,16 @@ function backbar(room: Parent, f: Finishes) {
   const bottles = [0x396448, 0x903510, 0x978461, 0x332620, 0x185652, 0x8f571a].map((hex) =>
     surface(hex, 0.19, 0.16),
   );
+  for (const m of bottles) polish(m, 0.51);
+  const shelves = group(b, 0, 0, -0.104);
   for (const x of [-2.1, 0, 2.1]) {
-    box(b, panels, x, 1.62, 0, 2.08, 2.55, 0.18);
-    for (const dx of [-1.02, 1.02]) box(b, f.walnut, x + dx, 1.73, 0.165, 0.08, 2.35, 0.25);
+    box(shelves, panels, x, 1.62, 0, 2.08, 2.55, 0.18);
+    for (const dx of [-1.02, 1.02]) box(shelves, f.walnut, x + dx, 1.73, 0.165, 0.08, 2.35, 0.25);
     for (let row = 0; row < 4; row++) {
       const y = 1.05 + row * 0.448;
-      box(b, f.walnut, x, y, 0.185, 2, 0.065, 0.33);
-      box(b, strip, x, y + 0.035, 0.118, 1.93, 0.018, 0.037);
-      plane(b, soft, x, y + 0.17, 0.105, 2.26, 0.74);
+      box(shelves, f.walnut, x, y, 0.185, 2, 0.065, 0.33);
+      box(shelves, strip, x, y + 0.035, 0.118, 1.93, 0.018, 0.037);
+      plane(shelves, soft, x, y + 0.17, 0.105, 2.26, 0.74);
       for (let i = 0; i < 15; i++) {
         if (rng() < 0.18) continue;
         const X = x - 0.89 + i * 0.126,
@@ -141,7 +146,7 @@ function backbar(room: Parent, f: Finishes) {
         const type = Math.floor(rng() * bottles.length);
         const material = bottles[type];
         lathe(
-          b,
+          shelves,
           material,
           [
             [r, 0],
@@ -157,7 +162,7 @@ function backbar(room: Parent, f: Finishes) {
           10,
         );
         cyl(
-          b,
+          shelves,
           rng() > 0.24 ? bottlePapers[type] : ochre,
           X,
           y + 0.035 + h * 0.335,
@@ -167,15 +172,15 @@ function backbar(room: Parent, f: Finishes) {
           r + 0.001,
           10,
         );
-        cyl(b, cork, X, y + 0.035 + h, z, 0.019, 0.027, 0.019, 10);
-        cyl(b, f.bronze, X, y + 0.025 + h * 0.88, z, 0.0179, 0.011, 0.0179, 10);
+        cyl(shelves, cork, X, y + 0.035 + h, z, 0.019, 0.027, 0.019, 10);
+        cyl(shelves, f.bronze, X, y + 0.025 + h * 0.88, z, 0.0179, 0.011, 0.0179, 10);
       }
     }
-    box(b, f.walnut, x, 2.907, 0.1, 2.113, 0.109, 0.47, 0.018);
-    box(b, strip, x, 2.85, 0.216, 2, 0.015, 0.067);
+    box(shelves, f.walnut, x, 2.907, 0.1, 2.113, 0.109, 0.47, 0.018);
+    box(shelves, strip, x, 2.85, 0.216, 2, 0.015, 0.067);
   }
   box(b, f.espresso, 0, 0.485, 1.045, 6.62, 0.97, 0.69, 0.03);
-  box(b, f.walnut, 0, 1.017, 1.05, 6.74, 0.105, 0.96, 0.044);
+  box(b, f.walnut, 0, 1.017, 1.101, 6.74, 0.105, 0.858, 0.044);
   box(b, f.bronze, 0, 1.015, 1.535, 6.62, 0.014, 0.012);
   box(b, strip, 0, 0.94, 1.41, 6.6, 0.022, 0.065);
   for (let i = 0; i < 11; i++) {
@@ -184,6 +189,9 @@ function backbar(room: Parent, f: Finishes) {
     box(b, f.walnut, x, 0.5, 1.423, 0.452, 0.609, 0.018, 0.008);
   }
   rod(b, f.bronze, [-3.3, 0.2, 1.54], [3.3, 0.2, 1.54], 0.024);
+  const stoolShade = fade(0x100706, 0.78);
+  stoolShade.userData.bakeFade = true;
+  const glass = surface(0xbf9e6d, 0.22, 0.22);
   for (let i = 0; i < 7; i++) {
     const x = (i - 3) * 0.945;
     const stool = group(b, x, 0, 1.96);
@@ -195,15 +203,16 @@ function backbar(room: Parent, f: Finishes) {
     torus(stool, f.bronze, 0, 0.69, 0, 0.204, 0.01);
     cyl(stool, f.leather, 0, 0.743, 0, 0.203, 0.09, 0.222);
     sphere(stool, f.leather, 0, 0.786, 0, 0.204, 0.024, 0.204);
-    flat(stool, fade(0x100706, 0.79), 0, 0.005, 0, 0.97, 0.97);
+    flat(stool, stoolShade, 0, 0.005, 0, 0.97, 0.97);
     if (i % 2 === 1) {
       brassShade(b, x, 1.12, 2.073, panels, 0.247);
-      lamp(b, amber, 2.88, 2.65, x, 1.97, 0.98);
-      const glass = surface(0xbf9e6d, 0.22, 0.22);
+
       cyl(b, glass, x, 1.157, 1.34, 0.048, 0.17, 0.037);
       cyl(b, bulb, x, 1.236, 1.34, 0.047, 0.012);
     }
   }
+  batch(b);
+  bakeShelves(b);
 }
 function booth(row: Parent, x: number, z: number, leather: Mat, f: Finishes) {
   const seat = group(row, x, 0, z);
@@ -230,7 +239,7 @@ function lounge(room: Parent, f: Finishes) {
   wall.rotation.y = -Math.PI / 2;
   const wine = surface(0x6e261d, 0.43);
   for (const x of [-3.55, -1.13, 1.29, 3.71]) booth(wall, x, 0.56, wine, f);
-  for (const x of [-2.94, -0.5, 2.05]) lamp(wall, amber, 1.72, 2.76, x, 1.77, 1.21);
+
   for (const x of [-3.9, -1.47, 1, 3.44]) {
     box(wall, f.bronze, x, 2.078, 0.031, 0.12, 0.38, 0.067);
     cyl(wall, bulb, x, 2.086, 0.12, 0.066, 0.257);
@@ -265,10 +274,7 @@ function cueRack(parent: Parent, f: Finishes) {
   plane(parent, lettering(badge), 0, 2.01, 0.11, 1.044, 0.234);
 }
 function windows(room: Parent, f: Finishes) {
-  const rng = random(421),
-    ink = unlit(0x111923),
-    glass = unlit(0x1f3042);
-  const lights = [0xe6a161, 0x4987a1, 0x65554c, 0x928277].map(unlit);
+  const glass = windowPanorama();
   for (const [x, z, angle] of [
     [0.464, -6.03, 0],
     [0, 5.03, Math.PI],
@@ -282,26 +288,7 @@ function windows(room: Parent, f: Finishes) {
     const w = group(room, x, 1.996, z);
     w.rotation.y = angle;
     box(w, dark, 0, 0, 0, 2.184, 1.833, 0.066);
-    box(w, glass, 0, 0, 0.043, 2.06, 1.71, 0.013);
-    for (let i = 0; i < 9; i++) {
-      const h = 0.58 + rng() * 0.95,
-        bx = -0.917 + 0.23 * i;
-      box(w, ink, bx, -0.845 + h / 2, 0.064, 0.231, h, 0.01);
-      for (let r = 0; r < Math.floor(h / 0.113); r++)
-        for (let col = 0; col < 2; col++) {
-          if (rng() > 0.27) continue;
-          box(
-            w,
-            lights[Math.floor(rng() * 4)],
-            bx - 0.056 + 0.112 * col,
-            -0.763 + r * 0.111,
-            0.074,
-            0.047,
-            0.04,
-            0.006,
-          );
-        }
-    }
+    plane(w, glass, 0, 0, 0.071, 2.06, 1.71);
     for (const d of [-1.054, -0.533, 0, 0.533, 1.054]) box(w, dark, d, 0, 0.101, 0.049, 1.8, 0.077);
     for (const y of [-0.852, 0, 0.523, 0.852]) box(w, dark, 0, y, 0.108, 2.11, 0.047, 0.072);
     box(w, f.walnut, 0, -0.916, 0.095, 2.244, 0.09, 0.222);
@@ -319,9 +306,13 @@ export function makeRoom(scene: T.Scene, g: Geometry, f: Finishes) {
   const room = group(scene);
   const floor = surface(0xc0936c, 0.62);
   floor.map = texture('wood_floor_worn', 3.45, 4.4);
-  flat(room, floor, 0, 0, -0.5, 9.84, 12.84);
+  lightFloor(floor);
+  flat(room, floor, 0, 0, floorSize.centerZ, floorSize.width, floorSize.depth);
+  houseLights(room);
   const brick = surface(0xb8846c, 0.94);
   brick.map = texture('brick_wall_02', 4.5, 1.5);
+  brick.bumpMap = brick.map;
+  brick.bumpScale = 0.028;
   const ceiling = surface(0x282322, 0.93);
   box(room, ceiling, 0, 3.62, -0.4, 9.3, 0.144, 11.45);
   const panel = surface(0x4e3028, 0.58);
@@ -348,6 +339,7 @@ export function makeRoom(scene: T.Scene, g: Geometry, f: Finishes) {
   backbar(room, f);
   neon(room);
   lounge(room, f);
+  loungeDetails(room, f);
   // A wall-mounted wooden triangle with a brass hook.
   const triangle = group(room, 1.98, 1.84, -5.924);
   for (const s of [-1, 1]) rod(triangle, f.walnut, [0, 0.31, 0], [s * 0.32, -0.241, 0], 0.028, 0.029, 8);

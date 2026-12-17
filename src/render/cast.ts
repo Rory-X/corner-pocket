@@ -20,24 +20,25 @@ import { cue } from './actors.ts';
 import { bakeBridge } from './bridge.ts';
 import type { Finishes } from './table.ts';
 
+export async function loadActor(url: string) {
+  const [res, { GLTFLoader }] = await Promise.all([
+    fetch(url, { signal: AbortSignal.timeout(12000) }),
+    import('three/addons/loaders/GLTFLoader.js'),
+  ]);
+  if (!res.ok) throw Error(String(res.status));
+  const model = (await new GLTFLoader().parseAsync(await res.arrayBuffer(), '')).scene;
+  model.traverse((o) => {
+    if (o instanceof T.SkinnedMesh && !o.material.map) throw new Error('角色纹理缺失');
+  });
+  return { model, rig: createRig(model) };
+}
+
 /** Load two self-contained actors, each with its own skeleton. A missing optional
  * asset falls back to the original inexpensive stand-in without blocking the game. */
 export async function loadPlayers() {
-  const decoder = import('three/addons/loaders/GLTFLoader.js').then(
-    ({ GLTFLoader }) => new GLTFLoader(),
-  );
   async function load(url: string) {
     try {
-      const [res, loader] = await Promise.all([
-        fetch(url, { signal: AbortSignal.timeout(12000) }),
-        decoder,
-      ]);
-      if (!res.ok) throw Error(String(res.status));
-      const model = (await loader.parseAsync(await res.arrayBuffer(), '')).scene;
-      model.traverse((o) => {
-        if (o instanceof T.SkinnedMesh && !o.material.map) throw new Error('角色纹理缺失');
-      });
-      const rig = createRig(model);
+      const { model, rig } = await loadActor(url);
       const bridge = bakeBridge(model, rig);
       return { model, rig, bridge };
     } catch (e) {

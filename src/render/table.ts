@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { polish } from './lighting.ts';
 import { H } from '../game/constants.ts';
 import type { Geometry, Point } from '../game/types.ts';
 import {
@@ -29,6 +30,10 @@ export function finishes() {
   const bronze = surface(0xd49b54, 0.32, 0.68),
     trim = surface(0x2c2421, 0.33, 0.4),
     leather = surface(0x2a1c17, 0.68);
+  polish(walnut, 0.25);
+  polish(espresso, 0.14);
+  polish(bronze, 0.93);
+  polish(trim, 0.29);
   // Micro weave, in cloth space. Mipmaps prevent the fibres shimmering at grazing angles.
   const rng = random(8),
     size = 256,

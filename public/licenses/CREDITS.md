@@ -1,4 +1,4 @@
-# Corner Pocket 0.3 · Runtime credits
+# Corner Pocket 0.4 · Runtime credits
 
 The cue, furniture, hall, table, pocket collars, balls, guides, hats, eyewear,
 watch and simplified fallback characters are built in src/render/. Labels,
@@ -7,7 +7,8 @@ runtime. No concept art or assets from other games are used.
 
 ## Character art · MakeHuman Community
 
-player.glb and mark.glb use modified MakeHuman graphical data released under
+player.glb, mark.glb, host.glb, regular.glb and visitor.glb use modified
+MakeHuman graphical data released under
 CC0 1.0 Universal. Thanks to the MakeHuman Community; base mesh credits:
 Data Collection AB, Joel Palmius and Jonas Hauquier. No MPFB program code
 is bundled. The pinned inputs and hashes are in tools/characters/sources.json.
@@ -19,6 +20,10 @@ is bundled. The pinned inputs and hashes are in tools/characters/sources.json.
   middleage_caucasian_male skin maps, male_casualsuit06 and male_casualsuit01,
   shoes01 and shoes04, short04 and short01 hair, low-poly eyes (brown),
   eyebrow002 and eyelashes01, including their fitting data and maps.
+  Additional background graphics: middleage_african_male, young_african_female,
+  middleage_caucasian_female, male_casualsuit03, female_casualsuit01, shoes03,
+  short03, bob02 and ponytail01. Secondary mesh density reduced offline with
+  Three.js’s bundled meshoptimizer simplifier (not distributed with the game).
   https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
 * https://static.makehumancommunity.org/mpfb/faq/license.html
 * https://creativecommons.org/publicdomain/zero/1.0/

@@ -1,6 +1,6 @@
-"""Build the two clothed GLB actors. Only needed when changing character designs.
+"""Build the clothed GLB actors. Only needed when changing character designs.
 
-Run from the repository root with Python 3.12, NumPy and FFmpeg on PATH.
+Run from the repository root with Python 3.12, NumPy, Node 24 and FFmpeg on PATH.
 Source data, not the MPFB program, is used. No extracted archive paths are trusted.
 """
 from pathlib import Path
@@ -21,6 +21,10 @@ ROOT = HERE.parent.parent
 CACHE = ROOT / '.scratch/model'
 DEST = ROOT / 'src/characters'
 MORPHS = {
+    'host': {'african-male-young': .82, 'asian-male-young': .18,
+             'universal-male-young-maxmuscle-averageweight': .35, 'head-age-incr': .4},
+    'regular': {'caucasian-female-young': .6, 'asian-female-young': .15, 'caucasian-female-old': .25},
+    'visitor': {'african-female-young': .59, 'asian-female-young': .13, 'caucasian-female-young': .28},
     'player': {
         'caucasian-male-young': .51, 'african-male-young': .32, 'asian-male-young': .17,
         'universal-male-young-maxmuscle-averageweight': .48,
@@ -32,6 +36,28 @@ MORPHS = {
         'universal-male-young-averagemuscle-maxweight': .26, 'head-age-incr': .23,
     },
 }
+
+
+# Outfit, footwear, hair, body material, height. The three secondary actors are
+# only viewed across the room. Build lower LODs, not extra copies of the leads.
+BACKGROUND = {
+    'host': ('male_casualsuit03', 'shoes04', 'short03',
+             'middleage_african_male/middleage_darkskinned_male_diffuse', 1.856),
+    'regular': ('female_casualsuit01', 'shoes03', 'bob02',
+                'middleage_caucasian_female/middleage_lightskinned_female_diffuse', 1.713),
+    'visitor': ('female_casualsuit01', 'shoes01', 'ponytail01',
+                'young_african_female/young_darkskinned_female_diffuse', 1.759),
+}
+
+
+def reduce_faces(faces, positions, uv):
+    pairs, index = np.unique(faces.reshape(-1, 2), axis=0, return_inverse=True)
+    payload = (struct.pack('<II', len(pairs), len(faces)) +
+               positions[pairs[:, 0]].astype('<f4').tobytes() + uv[pairs[:, 1]].astype('<f4').tobytes() +
+               index.astype('<u4').tobytes())
+    result = subprocess.run(['node', str(HERE/'lod.mjs')], input=payload, stdout=subprocess.PIPE,
+                            check=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    return pairs[np.frombuffer(result.stdout, dtype='<u4')].reshape(-1, 3, 2)
 
 
 def sources(allow_download):
@@ -109,6 +135,7 @@ def texture(source, path, width, alpha=False, filters=''):
 class GLB:
     """One mesh, one shared skin, no code, network paths or external textures."""
     def __init__(self, actor, rig, joints, tails, origin, transform):
+        self.background = actor in BACKGROUND
         self.binary = bytearray()
         self.transform, self.origin = transform, origin
         self.doc = {'asset': {'version':'2.0', 'generator':'Corner Pocket / clubhouse',
@@ -155,6 +182,8 @@ class GLB:
     def add(self, name, geometry, pixels, roughness, alpha=None, tint=(1,1,1)):
         pos,uv,faces,weights=geometry
         pos=(pos-self.origin)*self.transform
+        if self.background:
+            faces = reduce_faces(faces, pos, uv)
         # Keep soft vertex normals continuous across UV seams. Split indices only afterwards.
         indices=faces[:,:,0]
         corners=pos[indices]
@@ -222,10 +251,15 @@ def build(actor,source):
     suit='male_casualsuit06' if player else 'male_casualsuit01'
     shoe='shoes01' if player else 'shoes04'
     hair='short04' if player else 'short01'
+    background=actor in BACKGROUND
+    if background:
+        suit,shoe,hair,body_map,height = BACKGROUND[actor]
+    else:
+        height = 1.794 if player else 1.833
     meshes={k:fit(source,k,body,weights,deleted) for k in (suit,shoe,hair,'low-poly','eyebrow002','eyelashes01')}
     origin=body[sorted(groups['joint-ground'])].mean(0)
     origin[1]=meshes[shoe][0][:,1].min()
-    factor=(1.794 if player else 1.833)/(body[:13380,1].max()-origin[1])
+    factor=height/(body[:13380,1].max()-origin[1])
     transform=factor*np.array([-1,1,-1]) # Metres; face -Z, cue hand on +X
 
     def landmark(definition):
@@ -239,7 +273,9 @@ def build(actor,source):
     sel=~deleted[faces[:,:,0]].all(1)
     visible=faces[sel & (body[faces[:,:,0],1].max(1)>.1)]
     skin='skins/young_caucasian_male2/young_lightskinned_male_diffuse2.png' if player else 'skins/middleage_caucasian_male/middleage_lightskinned_male_diffuse.png'
-    glb.add('skin',(body,uv,visible,weights),texture(source,skin,1024,False,
+    if background:
+        skin='skins/'+body_map+'.png'
+    glb.add('skin',(body,uv,visible,weights),texture(source,skin,384 if background else 1024,False,
             'drawbox=x=0:y=575:w=1290:h=945:color=0x955b45:t=fill,'),.68,
             tint=(.83,.68,.57) if player else (1,.93,.87))
     clothes=f'clothes/{suit}/{suit}'
@@ -247,20 +283,25 @@ def build(actor,source):
     # with clean cloth; the local club artwork is projected in bind coordinates.
     filters=('drawbox=x=0:y=0:w=iw:h=860:color=0xc05c39:t=fill,' if player else
              'colorchannelmixer=rr=1.08:gg=1.05:bb=.89,')
-    glb.add('uniform',meshes[suit],texture(source,clothes+'_diffuse.png',1024,False,filters),.86)
-    glb.add('footwear',meshes[shoe],texture(source,f'clothes/{shoe}/{shoe}_diffuse.png',384),.64)
-    glb.add('hair',meshes[hair],texture(source,f'hair/{hair}/{hair}_diffuse.png',512,True),.88,.35)
-    glb.add('eyes',meshes['low-poly'],texture(source,'eyes/materials/brown_eye.png',256),.26)
-    glb.add('brows',meshes['eyebrow002'],texture(source,'eyebrows/eyebrow002/eyebrow002.png',256,True),.8,.16)
-    glb.add('lashes',meshes['eyelashes01'],texture(source,'eyelashes/eyelashes01/eyelashes01.png',128,True),.9,.39)
+    if actor=='visitor':
+        filters='hue=h=126:s=0.71,eq=brightness=0.09,'
+    glb.add('uniform',meshes[suit],texture(source,clothes+'_diffuse.png',384 if background else 1024,False,filters),.86)
+    glb.add('footwear',meshes[shoe],texture(source,f'clothes/{shoe}/{shoe}_diffuse.png',128 if background else 384),.64)
+    glb.add('hair',meshes[hair],texture(source,f'hair/{hair}/{hair}_diffuse.png',192 if background else 512,True),.88,.35)
+    glb.add('eyes',meshes['low-poly'],texture(source,'eyes/materials/brown_eye.png',64 if background else 256),.26)
+    if not background:
+        glb.add('brows',meshes['eyebrow002'],texture(source,'eyebrows/eyebrow002/eyebrow002.png',256,True),.8,.16)
+        glb.add('lashes',meshes['eyelashes01'],texture(source,'eyelashes/eyelashes01/eyelashes01.png',128,True),.9,.39)
     glb.write(DEST/(actor+'.glb'))
 
 
 if __name__=='__main__':
     options=argparse.ArgumentParser(description=__doc__)
     options.add_argument('--fetch',action='store_true',help='download missing pinned CC0 source data (~280 MB)')
-    sources(options.parse_args().fetch)
+    options.add_argument('--background',action='store_true',help='only rebuild the lower-detail patrons')
+    args = options.parse_args()
+    sources(args.fetch)
     DEST.mkdir(exist_ok=True)
     with zipfile.ZipFile(CACHE/'system.zip') as archive:
-        for who in MORPHS:
+        for who in (BACKGROUND if args.background else MORPHS):
             build(who,archive)

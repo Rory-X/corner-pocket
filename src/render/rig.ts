@@ -12,6 +12,15 @@ const frame = (right: T.Vector3, along: T.Vector3) => {
     x = project(right, y).normalize();
   return q().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, v().crossVectors(x, y)));
 };
+export type ExtraPose = {
+  hips: number;
+  pitch: number;
+  face: number;
+  glance: number;
+  left: T.Vector3;
+  right: T.Vector3;
+  seated: boolean;
+};
 export type Support = {
   time: number;
   grip: T.Vector3;
@@ -108,18 +117,26 @@ export function createRig(model: T.Object3D) {
   const carry = v();
   let cycle = 0,
     swing = 0;
-  function pose(time: number, dt: number, walk: boolean, shot?: Support, glance = 0) {
+  function pose(
+    time: number,
+    dt: number,
+    walk: boolean,
+    shot?: Support,
+    glance = 0,
+    background?: ExtraPose,
+  ) {
     const lean = shot ? T.MathUtils.smoothstep(shot.time, 0, 0.54) : 0;
     const lift = shot ? Math.min(0.38, shot.elevation * 0.79) : 0;
     const depth = shot ? stanceBack(shot.depth) : 0;
     swing = shot ? 0 : T.MathUtils.damp(swing, walk ? 1 : 0, 14, dt);
-    const pitch = shot ? 0.94 + lean * (0.42 - lift) : 0.056 + 0.052 * swing;
+    const pitch = background?.pitch ?? (shot ? 0.94 + lean * (0.42 - lift) : 0.056 + 0.052 * swing);
     cycle += dt * 8.35 * swing;
     const step = sin(cycle) * swing;
     const breath = sin(1.61 * time) * 0.003;
     orient('Root', identity);
     pelvis.position.copy(home);
     pelvis.position.y += shot ? -0.049 - 0.029 * lean : breath - 0.014 * Math.abs(step) - 0.01;
+    if (background) pelvis.position.y = background.hips + breath;
     if (shot) {
       pelvis.position.x = -0.247;
       pelvis.position.z += depth;
@@ -133,21 +150,25 @@ export function createRig(model: T.Object3D) {
     orient('neck_01', shot ? angles(-0.88 + 0.23 * lift, -0.067) : angles(-0.142, -0.034 * step));
     orient(
       'head',
-      shot
-        ? angles(-0.253 - lean * 0.206 + lift * 0.31, -0.093, 0.038)
-        : angles(-0.22 + sin(time * 0.98) * 0.025, glance + 0.094 * sin(0.61 * time), 0.012),
+      background
+        ? angles(background.face, background.glance, 0.019 * sin(time * 0.81))
+        : shot
+          ? angles(-0.253 - lean * 0.206 + lift * 0.31, -0.093, 0.038)
+          : angles(-0.22 + sin(time * 0.98) * 0.025, glance + 0.094 * sin(0.61 * time), 0.012),
     );
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 'l' : 'r',
         sign = i === 0 ? -1 : 1;
       const stride = sign * step;
-      const foot = shot
-        ? v(hips.x + sign * 0.221, 0.078, depth + 0.088 * sign + 0.136)
-        : v(
-            sign * 0.136,
-            0.078 + 0.092 * Math.max(0, cos(cycle) * sign) * swing,
-            -0.202 * stride - 0.029,
-          );
+      const foot = background?.seated
+        ? v(sign * 0.134, 0.102, -0.467 + 0.039 * sign)
+        : shot
+          ? v(hips.x + sign * 0.221, 0.078, depth + 0.088 * sign + 0.136)
+          : v(
+              sign * 0.136,
+              0.078 + 0.092 * Math.max(0, cos(cycle) * sign) * swing,
+              -0.202 * stride - 0.029,
+            );
       limb(
         ['thigh_' + side, 'calf_' + side, 'foot_' + side],
         foot,
@@ -158,15 +179,19 @@ export function createRig(model: T.Object3D) {
       const joint = locate('upperarm_' + side);
       const grip = !!shot && i === 1,
         bridge = !!shot && i === 0;
-      const target = shot
-        ? grip
-          ? shot.grip
-          : shot.bridge
-        : v(
-            sign * (i ? 0.291 : 0.299),
-            joint.y - (i ? 0.425 : 0.492),
-            joint.z - (i ? 0.226 : 0.064) + 0.161 * stride,
-          );
+      const target = background
+        ? i
+          ? background.right
+          : background.left
+        : shot
+          ? grip
+            ? shot.grip
+            : shot.bridge
+          : v(
+              sign * (i ? 0.291 : 0.299),
+              joint.y - (i ? 0.425 : 0.492),
+              joint.z - (i ? 0.226 : 0.064) + 0.161 * stride,
+            );
       const pole = shot ? (grip ? v(0.21, 1, 0.75) : v(-1, 0.3, 0.195)) : v(sign * 0.36, -0.37, 1);
       const across = bridge ? v(1, 0, 0.31) : grip ? v(0, 0, -1) : i ? v(0, 1, -0.06) : v(0, 0.65, -1);
       const forward = bridge

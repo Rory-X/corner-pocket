@@ -49,7 +49,7 @@ for (const file of music) {
   const encoded = await readFile('src/music/' + file, 'base64');
   assert.ok(js.includes('data:audio/mpeg;base64,' + encoded), `Missing embedded track: ${file}`);
 }
-for (const actor of ['mark', 'player']) {
+for (const actor of ['mark', 'player', 'host', 'regular', 'visitor']) {
   const data = await readFile(`src/characters/${actor}.glb`, 'base64');
   assert.ok(js.includes('data:model/gltf-binary;base64,' + data), `Missing ${actor} rig`);
 }

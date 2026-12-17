@@ -203,7 +203,12 @@ export function batch(root: T.Group) {
   const inv = root.matrixWorld.clone().invert();
   const list = new Map<Mat, T.Mesh[]>();
   root.traverse((obj) => {
-    if (!(obj instanceof T.Mesh) || Array.isArray(obj.material) || obj.material.transparent) return;
+    if (
+      !(obj instanceof T.Mesh) ||
+      Array.isArray(obj.material) ||
+      (obj.material.transparent && !obj.material.userData.bakeFade)
+    )
+      return;
     const set = list.get(obj.material) ?? [];
     set.push(obj);
     list.set(obj.material, set);
