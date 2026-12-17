@@ -1,6 +1,8 @@
 # Corner Pocket · 设计资料索引
 
-2026-12-18　｜　**0.9.0 · 八球对抗可试玩**　｜　[离线游戏](../CornerPocket.html) · [操作与验收](../README.md)
+2026-12-18　｜　**1.0.0 · 街角八球**　｜　[离线游戏](../CornerPocket.html) · [操作与验收](../README.md)
+
+[发行记录](../CHANGELOG.md) · [实机测量与边界](PERFORMANCE.md) · [复测命令](../tools/bench/README.md)
 
 实际验收请打开根目录 `CornerPocket.html`。以下设计资料保留了此前阶段的目标与取舍，不代表成品功能。[内核对比](ENGINE_TRIAL.md) · [原始数据](../experiments/physics/result.json) · [资源来源](../public/licenses/CREDITS.md)。
 

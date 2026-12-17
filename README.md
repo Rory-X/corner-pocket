@@ -1,8 +1,10 @@
 # Corner Pocket · 街角台球馆
 
-**0.9.0 / 八球对抗试玩版** · PC 键鼠 · 单机 · 默认对手马克
+**1.0.0 / 街角八球** · PC 键鼠 · 单机 · 默认对手马克
 
 用支持 WebGL 2 的桌面浏览器打开 **[CornerPocket.html](CornerPocket.html)**，不用安装、启动服务或联网。它内含游戏、3D 材质、五套骨骼角色、字体、物理 Worker、WASM、音样、三首音乐和许可。网页托管请用 `dist/`；开发用的 `index.html` 不是双击版。八球对抗首次触球后尝试自动保存到当前浏览器。刷新后可选择继续；练习台不会覆盖对抗存档。首次从 Git 检出后，请先按下文运行 `npm ci` 和 `npm run build` 生成离线版。
+
+**已验收环境**：Windows 桌面 Chrome、Edge 的网页与断网版。详见[发行记录与已知限制](CHANGELOG.md)、[硬件性能实测](docs/PERFORMANCE.md)。
 
 ## 先试这三件事
 
