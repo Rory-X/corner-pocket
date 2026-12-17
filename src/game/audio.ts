@@ -1,5 +1,5 @@
 import type { Line } from './remarks.ts';
-import { HouseMix, rollingMix, type Bus } from './mix.ts';
+import { HouseMix, MediaClips, rollingMix, type Bus } from './mix.ts';
 import type { MusicScene } from './jukebox.ts';
 import { createRadio } from './radio.ts';
 import type { Fact } from './types.ts';
@@ -16,12 +16,15 @@ const takes = import.meta.glob<string>(
 );
 const bank = Object.entries(takes).map(([file, url]) => ({
   name: file.split('/').at(-1)!.slice(0, -4),
-  data: fetch(url)
-    .then((r) => {
-      if (!r.ok) throw new Error(file);
-      return r.arrayBuffer();
-    })
-    .catch(() => null),
+  url,
+  data: !window.AudioContext
+    ? null
+    : fetch(url)
+        .then((r) => {
+          if (!r.ok) throw new Error(file);
+          return r.arrayBuffer();
+        })
+        .catch(() => null),
 }));
 export class PoolAudio {
   readonly music = createRadio();
@@ -31,7 +34,8 @@ export class PoolAudio {
   private focus = true;
   private bed?: { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode };
   private rooms?: Record<Bus, GainNode>;
-  private speaking?: AudioBufferSourceNode;
+  private speaking?: { stop(): void };
+  private direct?: MediaClips;
   private samples = new Map<string, AudioBuffer>();
   private voices = new Set<AudioBufferSourceNode>();
   private variation = 0;
@@ -52,8 +56,12 @@ export class PoolAudio {
     this.house = new HouseMix(storage);
   }
   wake() {
-    if (this.muted || !window.AudioContext) return;
+    if (this.muted) return;
     try {
+      if (!window.AudioContext) {
+        this.direct ??= new MediaClips();
+        return this.music.unlockElement();
+      }
       if (!this.context) {
         const a = (this.context = new AudioContext({ latencyHint: 'interactive' }));
         const limit = a.createDynamicsCompressor();
@@ -142,6 +150,7 @@ export class PoolAudio {
     );
   }
   stop() {
+    this.direct?.stop();
     for (const v of this.voices) v.stop();
     this.voices.clear();
     this.speaking = undefined;
@@ -165,17 +174,15 @@ export class PoolAudio {
     this.speaking = undefined;
   }
   private play(name: string, level: number, pan: number, rate: number, delay = 0, bus: Bus = 'effects') {
+    if (!this.focus || this.muted) return;
+    if (this.direct) {
+      const url = bank.find((take) => take.name === name)?.url;
+      if (url) return this.direct.play(url, (level * this.house.levels[bus]) / 100, rate);
+      return;
+    }
     const a = this.context,
       sample = this.samples.get(name);
-    if (
-      !a ||
-      !sample ||
-      !this.rooms ||
-      !this.focus ||
-      this.muted ||
-      this.voices.size >= (bus === 'room' ? 4 : 18)
-    )
-      return;
+    if (!a || !sample || !this.rooms || this.voices.size >= (bus === 'room' ? 4 : 18)) return;
     const v = a.createBufferSource();
     v.buffer = sample;
     v.playbackRate.value = rate;
@@ -209,7 +216,7 @@ export class PoolAudio {
     );
   }
   impact(e: Fact, delay = 0, cluster = false) {
-    if (!this.context || this.muted) return;
+    if ((!this.context && !this.direct) || this.muted) return;
     const energy = Math.max(0, Math.min(1, e.strength / 4.7)),
       x = e.x * 0.98;
     if (e.kind === 'down' || e.kind === 'off') {

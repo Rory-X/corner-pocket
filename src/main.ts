@@ -428,6 +428,10 @@ async function boot() {
   const music = audio.music;
   for (const bus of ['room', 'effects', 'voice'] as const) {
     const control = $<HTMLInputElement>(bus + 'Volume');
+    if (bus === 'room' && !window.AudioContext) {
+      control.closest('label')!.hidden = true;
+      continue;
+    }
     const show = () => {
       control.value = String(audio.house.levels[bus]);
       $(bus + 'Level').textContent = control.value + '%';

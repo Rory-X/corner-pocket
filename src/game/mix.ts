@@ -113,3 +113,35 @@ export function rollingMix(speed: number, pan = 0) {
     pan: Math.max(-0.78, Math.min(0.78, pan)),
   };
 }
+
+// HTML media fallback for desktop engines without Web Audio. Keep short voices
+// bounded; a stalled download must not sound seconds after its collision.
+export class MediaClips {
+  private voices = new Set<{ stop: () => void }>();
+  play(url: string, volume: number, rate: number) {
+    if (!volume || this.voices.size >= 6) return;
+    const el = new Audio();
+    const stop = () => {
+      if (!this.voices.delete(voice)) return;
+      clearTimeout(limit);
+      el.onended = el.onerror = null;
+      el.pause();
+    };
+    const voice = { stop };
+    const limit = setTimeout(stop, 350);
+    el.onended = el.onerror = stop;
+    this.voices.add(voice);
+    try {
+      el.volume = Math.min(1, volume);
+      el.playbackRate = rate;
+      el.src = url;
+      void el.play().then(() => clearTimeout(limit), stop);
+      return voice;
+    } catch {
+      stop();
+    }
+  }
+  stop() {
+    for (const voice of this.voices) voice.stop();
+  }
+}

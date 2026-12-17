@@ -10,6 +10,7 @@ export class Jukebox {
   private media: HTMLAudioElement;
   private store?: Pick<Storage, 'getItem' | 'setItem'>;
   private bus?: GainNode;
+  private direct = false;
   private nextRequest = 0;
   private pending = false;
   private loaded = -1;
@@ -48,6 +49,18 @@ export class Jukebox {
     media.onended = () => {
       if (media.ended) this.skip(1, false);
     };
+    // Some media-only engines stall on inline MP3 without rejecting play().
+    // Do not treat a slow HTTP stream or an ordinary buffering event as failure.
+    media.onstalled = () => {
+      if (this.direct && this.pending && !media.readyState && this.current.url.startsWith('data:')) {
+        this.nextRequest++;
+        this.pending = false;
+        this.loaded = -1;
+        media.pause();
+        this.status = 'failed';
+        this.onChange();
+      }
+    };
     media.onerror = () => {
       if (media.error && this.loaded === this.index) this.failedTrack();
     };
@@ -72,7 +85,12 @@ export class Jukebox {
     }
   }
   // Called only from a user gesture. One source binding per element, even on retries.
+  unlockElement() {
+    if (!this.bus) this.direct = true;
+    if (this.status !== 'failed') this.sync();
+  }
   unlock(a: AudioContext, master: GainNode) {
+    if (this.direct) return this.unlockElement();
     if (!this.bus) {
       const gain = a.createGain();
       gain.gain.value = 0;
@@ -87,13 +105,9 @@ export class Jukebox {
     this.mix(value === 'impact' ? 0.024 : value === 'sighting' ? 0.1 : 0.35);
   }
   private mix(ease: number) {
-    if (!this.bus) return;
-    const at = this.bus.context.currentTime;
-    this.bus.gain.setTargetAtTime(
-      this.wantsAudio ? (this.volume / 100) * duck[this.scene] : 0,
-      at,
-      ease,
-    );
+    const value = this.wantsAudio ? (this.volume / 100) * duck[this.scene] : 0;
+    if (this.direct) this.media.volume = value;
+    else if (this.bus) this.bus.gain.setTargetAtTime(value, this.bus.context.currentTime, ease);
   }
   setFocus(focused: boolean) {
     if (this.focus !== focused) {
@@ -150,7 +164,7 @@ export class Jukebox {
     this.onChange();
   }
   private sync() {
-    if (!this.bus) return;
+    if (!this.bus && !this.direct) return;
     if (!this.wantsAudio) {
       this.nextRequest++;
       this.pending = false;
@@ -174,10 +188,12 @@ export class Jukebox {
     }
     if (this.pending || (!this.media.paused && !this.media.ended)) return;
     const ticket = ++this.nextRequest;
-    const gain = this.bus.gain,
-      at = this.bus.context.currentTime;
-    gain.cancelScheduledValues(at);
-    gain.setValueAtTime(0, at);
+    if (this.bus) {
+      const gain = this.bus.gain,
+        at = this.bus.context.currentTime;
+      gain.cancelScheduledValues(at);
+      gain.setValueAtTime(0, at);
+    } else this.mix(0);
     this.pending = true;
     this.status = 'starting';
     this.onChange();

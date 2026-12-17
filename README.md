@@ -47,6 +47,7 @@
 - **实时建模**：[球馆](src/render/room.ts)、[球桌](src/render/table.ts)、[球和姿态](src/render/balls.ts)、[球杆与架杆器](src/render/actors.ts)、[服饰及配件](src/render/cast.ts)、[镜头](src/render/stage.ts)。主桌 2.54 × 1.27 m，球直径 57.15 mm。库边与袋角读引擎几何，木材与砖墙为本地 CC0 贴图。手架会尝试避开其他球，但极端贴库和拥挤球位仍可能穿插。
 - **点唱机**：首次交互后播放 Kevin MacLeod 的《George Street Shuffle》《C-Funk》《Hep Cats》（CC BY 4.0）。[播放器](src/game/jukebox.ts)仅使用一个媒体元素，按需加载、自动轮播，换台和再来一局不重启曲目。俯身及出杆时压低伴奏，失焦暂停。音量、开关与曲目保存在浏览器本地，存储受限时仅本次有效。
 - **音效**：[12 个录音片段](src/sounds/) 由 [Web Audio](src/game/audio.ts) 触发，球碰球有轻、中、重各两种，另有三档杆头以及碰库、散球、落袋。根据碰撞速度变化调音量，限制密集叠音。滚动声取自实录的两次碰撞之间，音量和音调跟随球速，声像按台面上各球的速度加权。另有[环境与滚动录音](src/foley/)共 8 份：[混音](src/game/mix.ts)控制低声交谈、木地板脚步与偶发的杯具轻响。瞄准和击球时压低人声，并停止触发脚步和杯具；音量可独立保存。来源与加工见[资源和署名](public/licenses/CREDITS.md)及游戏内 `H` → 音乐、录音与署名。
+- **音频兼容**：无 Web Audio 时改用浏览器媒体元素尝试播放音乐、碰撞和对白，保留静音、换曲、场景降音和失焦暂停，不提供空间声像、环境循环和滚动声。某些浏览器无法解码离线内联录音；优先使用 Chrome / Edge。
 - **测试口径**：`npm test` 运行 [设计契约](docs/spec/verify.mts)、[单杆回归](tests/first-shot.mjs)、[比赛与音样回归](tests/duel.mjs)、[开球权回归](tests/lag.mjs)、[音乐回归](tests/music.mjs)、[首碰标记回归](tests/contact.mjs)、[模型与关节回归](tests/characters.mjs)、[架杆与送杆回归](tests/stroke.mjs)、[绕台与跳过回归](tests/navigation.mjs)、[球馆回归](tests/hall.mjs)、[混音与环境录音回归](tests/mix.mjs)、[精调与一百杆回归](tests/precision.mjs)、[跟拍投影回归](tests/camera.mjs)、[战术与执行误差回归](tests/tactics.mjs)、[对白回归](tests/remarks.mjs)、[连续比赛回归](tests/series.mjs)、[恢复与损坏回归](tests/journal.mjs)、[回放回归](tests/replay.mjs)、[中断恢复回归](tests/recovery.mjs)和[随机排球回归](tests/rack.mjs)。稀有判例使用构造事件；另用真实 WASM 计算 10 局固定种子自对弈，逐杆检查摆球、指袋与胜负。脚本不代表玩家胜率、主观音色或硬件帧率。
 
 ## 开发与构建

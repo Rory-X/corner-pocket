@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate as flush } from 'node:timers/promises';
 import { readFileSync } from 'node:fs';
+import { MediaClips } from '../src/game/mix.ts';
 import { Jukebox, defaultLevel, duck } from '../src/game/jukebox.ts';
 
 const tracks = [
@@ -208,4 +209,90 @@ test('music: stale play promises cannot revive a paused track, failures skip onc
   await flush();
   assert.equal(deck.status, 'playing');
   assert.equal(loads.length, 4);
+});
+test('music: plain media playback retains manual volume, ducking, focus and one streaming source without Web Audio', async () => {
+  const { deck, context, loads, player, unlock } = driver();
+  deck.setVolume(24);
+  deck.setScene('sighting');
+  assert.equal(loads.length, 0);
+  deck.unlockElement();
+  deck.unlockElement();
+  await flush();
+  assert.equal(deck.status, 'playing');
+  assert.equal(player.volume, 0.24 * duck.sighting);
+  assert.equal(player.plays, 1);
+  deck.setScene('impact');
+  assert.equal(player.volume, 0.24 * duck.impact);
+  deck.setFocus(false);
+  assert.equal(player.volume, 0);
+  assert.ok(player.paused);
+  deck.setFocus(true);
+  await flush();
+  assert.equal(player.volume, 0.24 * duck.impact);
+  unlock();
+  assert.equal(context.bindings, 0);
+  assert.equal(loads.length, 1);
+  deck.setMuted(true);
+  deck.skip(1);
+  assert.equal(loads.length, 1);
+  assert.ok(player.paused);
+  deck.setMuted(false);
+  await flush();
+  assert.deepEqual(loads, ['shuffle.mp3', 'c-funk.mp3']);
+  deck.toggle();
+  assert.ok(player.paused);
+  assert.equal(deck.status, 'idle');
+});
+test('music: a stalled inline fallback can be retried without reacting to the old play promise', async () => {
+  const { player } = driver();
+  const pending = Promise.withResolvers();
+  const play = player.play;
+  player.play = () => pending.promise;
+  const deck = new Jukebox([{ ...tracks[0], url: 'data:audio/mpeg;base64,AA==' }], player);
+  deck.unlockElement();
+  player.readyState = 0;
+  player.onstalled();
+  assert.equal(deck.status, 'failed');
+  pending.resolve();
+  await flush();
+  assert.equal(deck.status, 'failed');
+  player.play = play;
+  deck.toggle();
+  await flush();
+  assert.equal(deck.status, 'playing');
+});
+test('media-only contacts: bounded polyphony, silence stalled clips and stop on pause', async (t) => {
+  const clips = new MediaClips(),
+    played = [];
+  const saved = globalThis.Audio;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    globalThis.Audio = class {
+      play() {
+        played.push(this);
+        return this.src === 'stalled' ? new Promise(() => {}) : Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    };
+    clips.play('stalled', 0.7, 1);
+    assert.equal(clips.play('muted', 0, 1), undefined);
+    for (let i = 0; i < 8; i++) clips.play('click', 1.2, 0.97);
+    await flush();
+    assert.equal(played.length, 6);
+    assert.equal(played[1].volume, 1);
+    t.mock.timers.tick(350);
+    assert.equal(played[0].paused, true);
+    assert.ok(!played[1].paused);
+    const voice = clips.play('voice', 0.5, 1);
+    assert.ok(voice);
+    voice.stop();
+    assert.ok(played[6].paused);
+    clips.stop();
+    assert.ok(played.every((v) => v.paused));
+  } finally {
+    if (saved) globalThis.Audio = saved;
+    else delete globalThis.Audio;
+  }
 });
