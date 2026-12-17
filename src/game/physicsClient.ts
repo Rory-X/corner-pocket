@@ -159,7 +159,30 @@ export function createEngine() {
       const p = sample(stop.t - 1e-8);
       if (v && Math.hypot(v.x, v.y) > 0.001) {
         const length = Math.hypot(v.x, v.y);
-        outgoing = { start: { x: p[j], y: p[j + 1] }, dir: { x: v.x / length, y: v.y / length } };
+        const start = { x: p[j], y: p[j + 1] },
+          dir = { x: v.x / length, y: v.y / length };
+        // Bound the direction hint by the object's next real interruption, not
+        // a made-up continuation through an adjacent ball, jaw or cushion. Do not
+        // send the identity of a second target or its eventual resting place.
+        const next = events.find((event) => {
+          if (event === stop || event.t < stop.t) return false;
+          const q = event.kind;
+          return (
+            q === 'Rest' ||
+            q.BallBall?.b1 === first[0] ||
+            q.BallBall?.b2 === first[0] ||
+            q.BallLinearCushion?.ball === first[0] ||
+            q.BallCircularCushion?.ball === first[0] ||
+            q.BallPocket?.ball === first[0] ||
+            q.BallOffTable?.ball === first[0]
+          );
+        });
+        if (next) {
+          const end = sample(Math.max(stop.t, next.t - 1e-8));
+          const advance = (end[j] - start.x) * dir.x + (end[j + 1] - start.y) * dir.y;
+          const stub = Math.min(R * 2.18, advance);
+          if (stub > 0.002) outgoing = { start, dir, stub };
+        }
       }
     }
     return { path, first, outgoing, elevation };

@@ -18,7 +18,7 @@ export type Preview = {
   elevation: number;
   path: Point[];
   first: number[];
-  outgoing: { start: Point; dir: Point } | null;
+  outgoing: { start: Point; dir: Point; stub: number } | null;
 };
 export type Fact = Evidence & { t: number; strength: number; x: number };
 export type Playback = {

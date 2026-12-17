@@ -258,6 +258,20 @@ kbd:last-of-type,
     #1a140e77 10%
   );
 }
+.scale:before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 var(--rebound);
+  border-left: 1px solid #ffd993ad;
+  background: #f7b23d17;
+}
+#power.feather .scale {
+  border-color: #f8ce79;
+  box-shadow: 0 0 9px #e9ac4055;
+}
+#power.feather #force {
+  background: linear-gradient(to right, #edd196, #efa630 86%, #fff5cd);
+}
 #force {
   height: 100%;
   background: linear-gradient(to right, #f3cf92, #eea13e);
@@ -310,7 +324,7 @@ kbd:last-of-type,
   width: 78px;
   height: 78px;
   border-radius: 50%;
-  margin-bottom: 9px;
+  margin: 0 auto 9px;
   background: radial-gradient(circle at 39% 29%, #fff, #ede6d8 44%, #b5a994 81%, #755e50);
   box-shadow: 0 4px 14px #0007;
 }
@@ -321,7 +335,21 @@ kbd:last-of-type,
   border: 1px dashed #75644b99;
   border-radius: 50%;
 }
+#spin.adjusting .cueball {
+  width: 124px;
+  height: 124px;
+  box-shadow: 0 5px 26px #0007, 0 0 0 2px #e0c18a87;
+}
+#spin.adjusting .cueball:after {
+  position: absolute;
+  content: '';
+  inset: 15%;
+  background: linear-gradient(#574d3961,#574d3961) center / 1px 100% no-repeat,
+    linear-gradient(#574d3961,#574d3961) center / 100% 1px no-repeat;
+}
+#tipName { font-weight: 600; color: #fff3db; }
 .cueball i {
+  z-index: 1;
   position: absolute;
   width: 10px;
   height: 10px;

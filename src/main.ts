@@ -1,3 +1,5 @@
+import { tipLabel, nudge } from './game/aim.ts';
+import { charge } from './game/contract.ts';
 import { followThrough } from './render/stroke.ts';
 import { loadPlayers } from './render/cast.ts';
 import './style.css';
@@ -214,7 +216,12 @@ async function boot() {
     if (session.phase === 'walk') unlock();
   }
   function updatePreview(now: number) {
-    if (!match.userInput || previewBusy || now - lastPreview < (session.phase === 'charging' ? 36 : 14))
+    if (
+      inactive() ||
+      !match.userInput ||
+      previewBusy ||
+      now - lastPreview < (session.phase === 'charging' ? 36 : 14)
+    )
       return;
     const task = session.takePreview();
     if (!task) return;
@@ -230,6 +237,9 @@ async function boot() {
       })
       .finally(() => {
         previewBusy = false;
+        // Coalesce high-rate mouse input. When the old reply was late, submit
+        // the current pose directly instead of waiting one extra render frame.
+        if (session.needsPreview) updatePreview(performance.now());
       });
   }
   function toggleSound() {
@@ -395,6 +405,15 @@ async function boot() {
       return;
     }
     if (!match.userInput) return;
+    const tip = keys.has('KeyF');
+    const delta = nudge(e.code, tip);
+    if (delta && session.phase === 'aim' && !session.overhead) {
+      e.preventDefault();
+      const message = session.move(delta.dx, delta.dy, !tip || e.shiftKey, tip);
+      if (message) notice(message, 1100);
+      updatePreview(performance.now());
+      return;
+    }
     keys.add(e.code);
     if (e.code === 'KeyV') session.peek(true);
     if (e.code === 'KeyB') match.reconsider('place');
@@ -469,6 +488,7 @@ async function boot() {
     if (middle) dragged += Math.hypot(e.movementX, e.movementY);
     const message = session.move(e.movementX, e.movementY, e.shiftKey, keys.has('KeyF'));
     if (message) notice(message, 1100);
+    if (session.phase === 'aim') updatePreview(performance.now());
   });
   document.addEventListener('pointerlockchange', () => {
     if (locked()) {
@@ -506,6 +526,9 @@ async function boot() {
     paused = true;
     fail('图形设备连接中断，请重新载入');
   });
+  const tipName = $('tipName');
+  const forceBar = $('force');
+  $('power').style.setProperty('--rebound', `${charge.edge * 100}%`);
   const spinDot = $('spin').querySelector('i')!;
   function overlays(state: string) {
     const key = `${state}-${match.screen}-${match.revision}-${innerWidth}-${innerHeight}`;
@@ -619,10 +642,14 @@ async function boot() {
     $('spin').hidden =
       !session.aiming || session.overhead || !(keys.has('KeyF') || now < spinEnd || tipRight || tipUp);
     if (!$('spin').hidden) {
+      const name = tipLabel(session.aim);
+      if (tipName.textContent !== name) tipName.textContent = name;
+      $('spin').classList.toggle('adjusting', keys.has('KeyF') && session.phase === 'aim');
       spinDot.style.left = `${50 + tipRight * 50}%`;
       spinDot.style.top = `${50 - tipUp * 50}%`;
     }
-    $('force').style.transform = `scaleX(${session.power})`;
+    forceBar.style.transform = `scaleX(${session.power})`;
+    $('power').classList.toggle('feather', session.phase === 'charging' && session.power >= charge.edge);
   }
   function frame(now: number) {
     const dt = Math.max(0, Math.min(0.25, (now - previous) * 0.001));

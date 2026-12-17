@@ -98,8 +98,8 @@ export function makeGuide(parent: Parent) {
       short(
         d
           ? [0, 1].map((t) => ({
-              x: d.start.x + d.dir.x * R * (0.95 + 2.95 * t),
-              y: d.start.y + d.dir.y * R * (0.95 + 2.95 * t),
+              x: d.start.x + d.dir.x * (R * 0.95 + d.stub * t),
+              y: d.start.y + d.dir.y * (R * 0.95 + d.stub * t),
             }))
           : [],
       );

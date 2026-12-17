@@ -1,6 +1,6 @@
+import { moveTip } from './aim.ts';
 import { createStroke, powerAt, type Aim } from './contract.ts';
 import {
-  maxTip,
   previewPower,
   POCKET_NAMES,
   respot,
@@ -122,13 +122,9 @@ export class Practice {
     return this.preview?.elevation ?? (this.guideAim === this.aim ? this.lastElevation : 0.05);
   }
   get aligned() {
-    // Never leave the previous lane pointing through an obstacle during a fast turn.
-    return (
-      !!this.preview &&
-      Math.abs(this.guideAim.yaw - this.aim.yaw) < 0.006 &&
-      Math.hypot(this.guideAim.tipRight - this.aim.tipRight, this.guideAim.tipUp - this.aim.tipUp) <
-        0.045
-    );
+    // Even a single fine nudge can move a thin cut across the tangent. A ring
+    // from a neighbouring ray must not identify the previous ball as a hit.
+    return !!this.preview && this.guideAim === this.aim;
   }
   acceptPreview(id: number, result: Preview | null) {
     if (id !== this.previewId || !this.aiming) return false;
@@ -161,7 +157,7 @@ export class Practice {
     if (!on || this.phase === 'walk' || this.phase === 'aim') this.overhead = on;
   }
   move(dx: number, dy: number, fine: boolean, tip: boolean) {
-    if (this.overhead) return;
+    if (this.overhead || !Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy)) return;
     if (this.phase === 'walk') {
       this.look = Math.max(-1.45, Math.min(1.45, this.look + dx * 0.0029));
       this.tilt = Math.max(-0.6, Math.min(0.9, this.tilt - dy * 0.003));
@@ -169,10 +165,7 @@ export class Practice {
     }
     if (this.phase !== 'aim') return;
     if (tip) {
-      const x = this.aim.tipRight + dx * 0.004,
-        y = this.aim.tipUp - dy * 0.004;
-      const scale = Math.min(1, (maxTip - Number.EPSILON) / Math.hypot(x, y));
-      this.aim = { ...this.aim, tipRight: x * scale, tipUp: y * scale };
+      this.aim = moveTip(this.aim, dx, dy, fine);
     } else {
       if (!dx) return;
       const angle = direction(this.feet, this.white);
