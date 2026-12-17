@@ -1,6 +1,6 @@
 # Corner Pocket · 设计资料索引
 
-2026-12-18　｜　**0.2.3 · 八球对抗可试玩**　｜　[离线游戏](../CornerPocket.html) · [操作与验收](../README.md)
+2026-12-18　｜　**0.3.1 · 八球对抗可试玩**　｜　[离线游戏](../CornerPocket.html) · [操作与验收](../README.md)
 
 实际验收请打开根目录 `CornerPocket.html`。以下设计资料保留了此前阶段的目标与取舍，不代表成品功能。[内核对比](ENGINE_TRIAL.md) · [原始数据](../experiments/physics/result.json) · [资源来源](../public/licenses/CREDITS.md)。
 
@@ -19,4 +19,4 @@
 | [物理与光道](PHYSICS_V01.md) | 尺寸、旋转、连续碰撞、口袋和短预测 | [解析试算](physics/probes.mts) |
 | [依据与复验](EVIDENCE.md) | 正式资料、运行命令、测试范围和限制 | [可执行用例](spec/verify.mts) |
 
-**当前实装**：默认八球对抗，保留三套练习台。共用 OpenBilliards 内核、回合裁判、录音和[球馆点唱机](../src/game/jukebox.ts)，详见[游戏说明](../README.md)、[实装回归](../tests/first-shot.mjs)和[比赛回归](../tests/duel.mjs)。对手强度、音色与低配性能仍待真人验收。
+**当前实装**：默认八球对抗，保留三套练习台。[骨骼角色及制作流程](../tools/characters/README.md)、[首碰金圈](../src/render/contact.ts)已接入。共用 OpenBilliards 内核、回合裁判、录音和[球馆点唱机](../src/game/jukebox.ts)，详见[游戏说明](../README.md)、[实装回归](../tests/first-shot.mjs)和[比赛回归](../tests/duel.mjs)。对手强度、音色与低配性能仍待真人验收。

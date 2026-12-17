@@ -4,6 +4,7 @@
 *.wav binary
 *.mp3 binary
 *.wasm binary
+*.glb binary
 
 # Keep the pinned upstream files byte-identical on Windows as well as Unix.
 vendor/openbilliards/* -text

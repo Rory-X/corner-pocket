@@ -1,12 +1,12 @@
 {
   "name": "corner-pocket",
-  "version": "0.2.3",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "check": "tsc --noEmit",
-    "test": "node docs/spec/verify.mts && node tests/first-shot.mjs && node tests/duel.mjs && node tests/lag.mjs && node tests/music.mjs && node tests/contact.mjs",
+    "test": "node docs/spec/verify.mts && node tests/first-shot.mjs && node tests/duel.mjs && node tests/lag.mjs && node tests/music.mjs && node tests/contact.mjs && node tests/characters.mjs",
     "build": "tsc --noEmit && vite build && node tools/offline.mjs",
     "preview": "vite preview --host 127.0.0.1"
   },

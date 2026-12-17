@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { cue } from './actors.ts';
 import {
   batch,
   box,
@@ -7,6 +8,7 @@ import {
   flat,
   group,
   label,
+  lathe,
   lettering,
   mesh,
   plane,
@@ -324,19 +326,139 @@ export function makeShooter(rig: T.Group, f: Finishes) {
   return { root, pose };
 }
 
-/** A cut of blue master chalk with a recessed, used top and paper wrapper. */
-export function chalkBlock(parent: Parent, xyz: XYZ) {
-  const root = group(parent, ...xyz),
-    blue = surface(0x407795, 0.99),
-    paper = surface(0x173648, 0.82),
-    rim = surface(0xe4c38e, 0.77);
-  root.rotation.y = 0.28;
-  box(root, paper, 0, 0.01, 0, 0.023, 0.02, 0.023, 0.0018);
-  for (const h of [0.003, 0.017]) box(root, rim, 0, h, 0, 0.0231, 0.001, 0.0231, 0.00045);
-  box(root, blue, 0, 0.0203, 0, 0.022, 0.002, 0.022, 0.0008);
-  torus(root, blue, 0, 0.0213, 0, 0.007, 0.0011);
-  cyl(root, surface(0x224159, 0.92), 0, 0.0214, 0, 0.0058, 0.00025);
-  flat(root, fade(0x060300, 0.75), 0, 0.0002, 0, 0.048, 0.044);
-  batch(root);
-  return root;
+/** Standing and walking rig. +Z is behind the player. */
+export function character(scene: Parent, f: Finishes, isPlayer: boolean) {
+  const root = group(scene),
+    body = group(root, 0, 0.921, 0);
+  const shirt = surface(isPlayer ? 0xad4628 : 0x30383b, 0.9),
+    hem = surface(isPlayer ? 0x80311b : 0x202529, 0.93);
+  const denim = surface(isPlayer ? 0x243040 : 0x252327, 0.96),
+    skin = surface(isPlayer ? 0xb3704e : 0x93593b, 0.73);
+  const boot = surface(0x2f211c, 0.66),
+    sole = surface(0x19181b, 0.72);
+  flat(root, fade(0x100806, 0.76), 0, 0.006, 0, 0.99, 0.81);
+  const torso = lathe(
+    body,
+    shirt,
+    [
+      [0.167, -0.041],
+      [0.179, -0.019],
+      [0.173, 0.048],
+      [0.171, 0.137],
+      [0.195, 0.27],
+      [0.216, 0.392],
+      [0.213, 0.456],
+      [0.173, 0.515],
+      [0.091, 0.551],
+      [0.051, 0.558],
+    ],
+    0,
+    0,
+    0,
+    36,
+  );
+  torso.scale.z = 0.656;
+  // Fold the cotton around the waist and carry a double seam over the shoulder.
+  const seam = surface(isPlayer ? 0x9f3c23 : 0x282d30, 0.88);
+  for (const [y, r, angle] of [
+    [0.015, 0.174, -0.025],
+    [0.043, 0.17, 0.061],
+    [0.082, 0.168, -0.056],
+  ]) {
+    const fold = torus(body, shirt, 0, y, 0, r, 0.0055);
+    fold.scale.y = 0.66;
+    fold.rotation.y = angle;
+  }
+  for (const side of [-1, 1]) {
+    rod(body, seam, [side * 0.081, 0.526, 0.042], [side * 0.163, 0.458, 0.101], 0.0026);
+    rod(body, seam, [side * 0.163, 0.458, 0.101], [side * 0.203, 0.337, 0.039], 0.0023);
+  }
+  const belt = cyl(body, hem, 0, -0.023, 0, 0.178, 0.024, 0.179);
+  belt.scale.z = 0.662;
+  cyl(body, skin, 0, 0.566, 0, 0.074, 0.149, 0.084);
+  const collar = torus(body, hem, 0, 0.548, 0, 0.091, 0.012);
+  collar.scale.y = 0.81;
+  patch(body, isPlayer);
+  const head = face(body, skin, isPlayer);
+  head.position.set(0, 0.681, -0.017);
+  if (isPlayer) {
+    const cap = surface(0x2b302e, 0.94),
+      stitch = surface(0x4c4c43, 0.92);
+    sphere(head, cap, 0, 0.125, 0.004, 0.113, 0.083, 0.128);
+    cyl(head, cap, 0, 0.102, 0.005, 0.113, 0.056, 0.114).scale.z = 1.14;
+    const brim = sphere(head, cap, 0, 0.081, -0.116, 0.106, 0.01, 0.104);
+    brim.rotation.x = -0.11;
+    torus(head, stitch, 0, 0.081, 0.005, 0.113, 0.002).scale.y = 1.14;
+    box(head, stitch, 0, 0.1, 0.133, 0.069, 0.021, 0.005, 0.002);
+    for (const s of [-1, 1])
+      rod(head, stitch, [s * 0.028, 0.201, 0.012], [s * 0.076, 0.109, 0.1], 0.0014);
+  }
+  batch(head);
+  const legs: T.Group[] = [],
+    arms: T.Group[] = [];
+  for (const s of [-1, 1]) {
+    const leg = group(root, 0.103 * s, 0.917, 0),
+      arm = group(body, s * 0.196, 0.43, 0);
+    legs.push(leg);
+    arms.push(arm);
+    rod(leg, denim, [0, 0, 0], [s * 0.028, -0.407, -0.025], 0.096, 0.076, 22);
+    sphere(leg, denim, s * 0.028, -0.407, -0.025, 0.076, 0.084, 0.076);
+    rod(leg, denim, [s * 0.028, -0.406, -0.025], [s * 0.04, -0.842, 0.007], 0.076, 0.056, 22);
+    box(leg, boot, s * 0.043, -0.839, -0.045, 0.118, 0.116, 0.254, 0.043);
+    box(leg, sole, s * 0.043, -0.899, -0.045, 0.127, 0.032, 0.269, 0.015);
+    for (const z of [-0.111, -0.095, -0.079])
+      rod(leg, sole, [s * 0.043 - 0.04, -0.784, z], [s * 0.043 + 0.04, -0.784, z], 0.003);
+    sphere(arm, shirt, 0, 0.002, 0, 0.083, 0.081, 0.105);
+    rod(arm, shirt, [0, 0.01, 0], [s * 0.056, -0.182, 0.008], 0.087, 0.079, 22);
+    rod(arm, hem, [s * 0.056, -0.172, 0.008], [s * 0.058, -0.194, 0.008], 0.08, 0.079, 22);
+    const elbow: XYZ = [s * 0.062, -0.318, 0.004];
+    const wrist: XYZ = s === 1 ? [0.072, -0.496, -0.211] : [-0.005, -0.59, -0.102];
+    rod(arm, skin, [0, 0, 0], elbow, 0.068, 0.047, 22);
+    sphere(arm, skin, ...elbow, 0.048);
+    rod(arm, skin, elbow, wrist, 0.05, 0.032, 22);
+    sphere(arm, skin, ...wrist, 0.036, 0.061, 0.046);
+    for (let n = 0; n < 4; n++) {
+      const dx = wrist[0] + s * (0.006 + n * 0.006),
+        dy = wrist[1] - 0.033 + 0.016 * n;
+      rod(
+        arm,
+        skin,
+        [dx, dy, wrist[2] - 0.026],
+        [dx - 0.031 * s, dy - 0.004, wrist[2] - 0.039],
+        0.009,
+        0.008,
+        10,
+      );
+    }
+    if (s === -1) {
+      const band = rod(arm, boot, [0.006, -0.539, -0.082], [0.001, -0.565, -0.093], 0.039, 0.039);
+      band.position.x -= 0.013;
+      cyl(arm, f.bronze, -0.05, -0.556, -0.09, 0.017, 0.008).rotation.z = Math.PI / 2;
+    }
+    if (s === 1) {
+      const stick = cue(arm, f);
+      stick.position.set(0.045, 0.157, -0.272);
+      stick.rotation.x = 1.493;
+      stick.rotation.y = 0.042;
+    }
+    batch(arm);
+    batch(leg);
+  }
+  let phase = 0,
+    swing = 0;
+  function animate(time: number, dt: number, walking: boolean) {
+    swing = T.MathUtils.damp(swing, walking ? 1 : 0, 14, dt);
+    phase += dt * 8.9 * swing;
+    const step = Math.sin(phase) * swing;
+    legs[0].rotation.x = 0.365 * step;
+    legs[1].rotation.x = -0.365 * step;
+    arms[0].rotation.x = -0.251 * step;
+    arms[1].rotation.x = 0.149 * step;
+    body.position.y = 0.921 + 0.005 * Math.sin(time * 1.81) + 0.019 * Math.abs(step);
+    body.rotation.z = 0.019 * step + 0.013;
+    body.rotation.x = -0.066 - 0.047 * swing;
+    head.rotation.x = -0.103 + 0.03 * Math.sin(time * 0.93);
+    if (!isPlayer) head.rotation.y = 0.101 * Math.sin(time * 0.7);
+  }
+  return { root, animate };
 }

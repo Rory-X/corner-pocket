@@ -1,3 +1,4 @@
+import { loadPlayers } from './render/cast.ts';
 import './style.css';
 import { LAYOUT_NAMES, OB_POCKETS, POCKET_NAMES } from './game/constants.ts';
 import { MatchClient } from './game/matchClient.ts';
@@ -6,7 +7,7 @@ import { TableController, type Mode } from './game/controller.ts';
 import { canPlace, choiceText } from './game/duel.ts';
 import { lagTitle, lagSummary } from './game/lag.ts';
 import type { Point } from './game/types.ts';
-import { createStage, walkPosition, type View } from './render/stage.ts';
+import type { View } from './render/stage.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('table'),
@@ -42,12 +43,14 @@ function question(tag: string, title: string, body: string, answers: HTMLButtonE
 }
 async function boot() {
   const worker = new MatchClient();
-  const [setup] = await Promise.all([
+  const [setup, cast, { createStage, walkPosition }] = await Promise.all([
     worker.request('setup', null),
+    loadPlayers(),
+    import('./render/stage.ts'),
     document.fonts.load('36px Yellowtail').catch(() => []),
     document.fonts.load('600 36px "Barlow Condensed"').catch(() => []),
   ]);
-  const stage = createStage(canvas, setup.geometry);
+  const stage = createStage(canvas, setup.geometry, cast);
   const keys = new Set<string>();
   let paused = false,
     previewBusy = false,

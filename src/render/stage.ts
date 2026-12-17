@@ -1,13 +1,14 @@
+import { dressed, type Cast } from './cast.ts';
+import { stanceDepth } from './stance.ts';
 import type { LagResult } from '../game/lag.ts';
 import * as T from 'three';
 import { H, R } from '../game/constants.ts';
-import { chalkBlock } from './tailor.ts';
 import { mesh, flat, fade } from './primitives.ts';
 import type { Aim, Ball, Geometry, Point } from '../game/types.ts';
 import { finishes, buildTable } from './table.ts';
 import { makeRoom } from './room.ts';
 import { BallSet } from './balls.ts';
-import { character, makeCue } from './actors.ts';
+import { chalkBlock, makeCue } from './actors.ts';
 import { makeGuide } from './guide.ts';
 
 export type View = 'walk' | 'aim' | 'charging' | 'overhead' | 'follow' | 'opponent';
@@ -30,7 +31,7 @@ export type Pose = {
 };
 const Y = new T.Vector3(0, 1, 0);
 const spectator = { x: 1.203, y: 2.17 };
-export function createStage(canvas: HTMLCanvasElement, geometry: Geometry) {
+export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast: Cast) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -71,8 +72,8 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry) {
     0.0045,
   );
   const balls = new BallSet(scene, geometry),
-    cue = makeCue(scene, f),
-    secondCue = makeCue(scene, f, true),
+    cue = makeCue(scene, f, cast.player?.bridge, cast.mark ? undefined : cast.fallback?.makeShooter),
+    secondCue = makeCue(scene, f, cast.mark?.bridge),
     guide = makeGuide(scene);
   const midline = flat(
     scene,
@@ -90,8 +91,10 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry) {
       tick: flat(scene, ink, 0, H + 0.0012, 0, 0.054, 0.004),
     };
   });
-  const player = character(scene, f, true),
-    guest = character(scene, f, false);
+  const player = cast.player
+      ? dressed(scene, f, cast.player, true)
+      : cast.fallback!.character(scene, f, true),
+    guest = cast.mark ? dressed(scene, f, cast.mark, false) : cast.fallback!.character(scene, f, false);
   const eye = new T.Vector3(),
     target = new T.Vector3(),
     lookAt = new T.Vector3(),
@@ -171,12 +174,18 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry) {
     guest.root.position.set(lag ? 0.485 : spectator.x, 0, lag ? 1.865 : -spectator.y);
     guest.root.rotation.y = lag ? 0.09 : 2.48;
     player.animate(time, dt, p.walking);
-    guest.animate(time, dt, false);
+
     cue.rig.visible = view === 'aim' || view === 'charging' || view === 'opponent';
     guide.root.visible = (view === 'aim' || view === 'charging') && p.showGuide;
     secondCue.rig.visible = !!lag && cue.rig.visible;
     if (lag && secondCue.rig.visible) secondCue.pose(p.balls[1], p.balls, lag.mark, 0.047, lag.draw);
     const extended = cue.rig.visible && cue.pose(white, p.balls, aim, p.elevation, p.draw, p.npcTime);
+    if (cast.mark && view === 'opponent' && !extended) {
+      guest.root.visible = true;
+      guest.root.position.set(white.x, 0, -white.y);
+      guest.root.rotation.y = -aim.yaw;
+      guest.animate(time, dt, false, cue.support(p.npcTime ?? 0, p.draw, stanceDepth(white, aim.yaw)));
+    } else guest.animate(time, dt, false);
     // Overhead has its own camera. Releasing V restores the exact previous pose, not an orbit.
     if (view === 'overhead') {
       const half = Math.max(lag ? 1.1 : p.interactive ? 1.056 : 0.95, 1.59 / camera.aspect);
@@ -258,7 +267,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry) {
     lookAt.lerp(target, mix);
     // Never shoot through the spectator as the shoulder camera follows the player.
     const pos = guest.root.position;
-    if (Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z) < 0.83)
+    if (view !== 'opponent' && Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z) < 0.83)
       guest.root.visible = false;
     camera.fov += mix * (fov - camera.fov);
     camera.updateProjectionMatrix();

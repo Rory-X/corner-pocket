@@ -19,6 +19,7 @@ const pack = await build({
   },
   build: {
     write: false,
+    rolldownOptions: { output: { codeSplitting: false } },
     assetsInlineLimit: 10_000_000,
     modulePreload: false,
     chunkSizeWarningLimit: 20000,
@@ -47,6 +48,10 @@ assert.ok(music.length >= 3);
 for (const file of music) {
   const encoded = await readFile('src/music/' + file, 'base64');
   assert.ok(js.includes('data:audio/mpeg;base64,' + encoded), `Missing embedded track: ${file}`);
+}
+for (const actor of ['mark', 'player']) {
+  const data = await readFile(`src/characters/${actor}.glb`, 'base64');
+  assert.ok(js.includes('data:model/gltf-binary;base64,' + data), `Missing ${actor} rig`);
 }
 const icon = await readFile('public/eight.svg', 'base64');
 const licenses = [];

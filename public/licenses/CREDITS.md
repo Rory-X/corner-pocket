@@ -1,9 +1,32 @@
-# Corner Pocket 0.2 · Runtime credits
+# Corner Pocket 0.3 · Runtime credits
 
-The players, cue, bridge, furniture, hall, table, pocket collars, balls and guides
-are made from original geometry in src/render/. Labels, ball markings, contact
-masks and cloth weave are constructed at runtime. No concept art or assets from
-other games are used.
+The cue, furniture, hall, table, pocket collars, balls, guides, hats, eyewear,
+watch and simplified fallback characters are built in src/render/. Labels,
+ball markings, club print, contact masks and cloth weave are constructed at
+runtime. No concept art or assets from other games are used.
+
+## Character art · MakeHuman Community
+
+player.glb and mark.glb use modified MakeHuman graphical data released under
+CC0 1.0 Universal. Thanks to the MakeHuman Community; base mesh credits:
+Data Collection AB, Joel Palmius and Jonas Hauquier. No MPFB program code
+is bundled. The pinned inputs and hashes are in tools/characters/sources.json.
+
+* MPFB2 graphics: hm08 mesh, macrodetail and age targets, game_engine rig and
+  weights. Revision 232321450cb8f1090efb30dd70465c6749dc94d6 (license section C).
+  https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/LICENSE.md
+* MakeHuman System Assets CC0 pack: young_caucasian_male2 and
+  middleage_caucasian_male skin maps, male_casualsuit06 and male_casualsuit01,
+  shoes01 and shoes04, short04 and short01 hair, low-poly eyes (brown),
+  eyebrow002 and eyelashes01, including their fitting data and maps.
+  https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
+* https://static.makehumancommunity.org/mpfb/faq/license.html
+* https://creativecommons.org/publicdomain/zero/1.0/
+
+Modifications: custom shape blends, garment fitting, removal of hidden surfaces,
+recoloring, resized/compressed maps, normalized and packed skinning, joint
+calibration and GLB export. The game adds accessories, club insignia, bridge
+gloves, cue-camera hand meshes and procedural movement at runtime.
 
 ## Jukebox · Incompetech
 
@@ -66,7 +89,7 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 ## Code and typography
 
-* Three.js 0.187.0 including the RoundedBoxGeometry and BufferGeometryUtils
+* Three.js 0.187.0 including GLTFLoader, RoundedBoxGeometry and BufferGeometryUtils
   addons. https://threejs.org/ — MIT; see three.txt.
 * OpenBilliards, upstream revision d91013e479272f65533b508a4c851b549659a3b1.
   https://github.com/facebookexperimental/openbilliards/tree/d91013e479272f65533b508a4c851b549659a3b1/web/dist/pool-wasm
