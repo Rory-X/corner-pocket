@@ -1,0 +1,606 @@
+import './style.css';
+import { LAYOUT_NAMES, OB_POCKETS, POCKET_NAMES } from './game/constants.ts';
+import { MatchClient } from './game/matchClient.ts';
+import { PoolAudio } from './game/audio.ts';
+import { TableController, type Mode } from './game/controller.ts';
+import { canPlace, choiceText } from './game/duel.ts';
+import { lagTitle, lagSummary } from './game/lag.ts';
+import type { Point } from './game/types.ts';
+import { createStage, walkPosition, type View } from './render/stage.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = $<HTMLCanvasElement>('table'),
+  game = $('game');
+const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
+let noticeTimer = 0;
+function notice(text: string, ms = 2800) {
+  $('notice').textContent = text;
+  $('notice').hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => ($('notice').hidden = true), ms);
+}
+function fail(error: unknown) {
+  $('loading').hidden = false;
+  $('status').textContent = `无法载入球桌：${errorMessage(error)}`;
+  $('retry').hidden = false;
+}
+const audio = new PoolAudio(() => notice('部分录音加载失败，可继续游戏'));
+$('retry').onclick = () => location.reload();
+function button(title: string, fn: () => void) {
+  const b = document.createElement('button');
+  b.textContent = title;
+  b.onclick = fn;
+  return b;
+}
+function question(tag: string, title: string, body: string, answers: HTMLButtonElement[]) {
+  $('ruling').classList.remove('lagResult');
+  $('rulingTag').textContent = tag;
+  $('rulingTitle').textContent = title;
+  $('rulingBody').textContent = body;
+  $('answers').replaceChildren(...answers);
+  $('ruling').hidden = false;
+}
+async function boot() {
+  const worker = new MatchClient();
+  const [setup] = await Promise.all([
+    worker.request('setup', null),
+    document.fonts.load('36px Yellowtail').catch(() => []),
+    document.fonts.load('600 36px "Barlow Condensed"').catch(() => []),
+  ]);
+  const stage = createStage(canvas, setup.geometry);
+  const keys = new Set<string>();
+  let paused = false,
+    previewBusy = false,
+    lastPreview = -Infinity,
+    previous = performance.now();
+  let middle = false,
+    dragged = 0,
+    spinEnd = 0,
+    wantedLock = false,
+    confirming = false,
+    viewKey = '';
+  let pick: Point = { x: 0, y: -0.824 };
+  const locked = () => document.pointerLockElement === canvas;
+  const inactive = () => paused || confirming || document.hidden;
+  const unlock = () => {
+    wantedLock = false;
+    if (locked()) document.exitPointerLock();
+  };
+  const match = new TableController(setup, {
+    lag: (shot, mark) => worker.request('lag', { shot, mark }),
+    plan: (turn) => worker.request('npc', turn),
+    play: (balls, shot) => worker.request('play', { balls, shot }),
+    rest: (balls, reset) => stage.balls.rest(balls, reset),
+    begin: (record) => stage.balls.begin(record),
+    notice,
+    unlock,
+  });
+  const session = match.stroke;
+  const layoutBtns = document.querySelectorAll<HTMLButtonElement>('[data-layout]');
+  function layoutMenu(open: boolean) {
+    $('layouts').hidden = !open;
+    $('layout').setAttribute('aria-expanded', String(open));
+  }
+  function history(visible: boolean) {
+    if (visible) {
+      const list = $('history').querySelector('ol')!;
+      list.replaceChildren(
+        ...(match.history.length ? match.history : ['本桌还没有出杆']).map((text) => {
+          const item = document.createElement('li');
+          item.textContent = text;
+          return item;
+        }),
+      );
+      $('history').scrollTop = 0;
+    }
+    $('history').hidden = !visible;
+  }
+  function clearInput() {
+    keys.clear();
+    middle = false;
+    session.cancel();
+    session.peek(false);
+    history(false);
+    spinEnd = 0;
+    audio.stop();
+  }
+  function captureMouse() {
+    wantedLock = true;
+    if (locked() || !canvas.requestPointerLock) return;
+    try {
+      void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+    } catch {
+      /* Middle drag fallback */
+    }
+  }
+  function reset(name: Mode) {
+    clearInput();
+    layoutMenu(false);
+    paused = confirming = false;
+    $('veil').hidden = $('ruling').hidden = $('notice').hidden = true;
+    match.start(name);
+    viewKey = '';
+    const title = name === 'duel' ? '八球对抗 · 马克' : LAYOUT_NAMES[name];
+    $('layoutName').textContent = title;
+    $('resetLabel').textContent = name === 'duel' ? '重新挑战' : '重摆';
+    layoutBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layout === name)));
+    if (name !== 'duel') notice(`${title}　·　已重新摆球`, 1800);
+  }
+  function advanceLag() {
+    if (inactive() || match.screen !== 'lag-result') return;
+    clearInput();
+    canvas.focus();
+    match.continueLag();
+  }
+  function backToPlay() {
+    confirming = false;
+    $('ruling').hidden = true;
+    viewKey = '';
+    previous = performance.now();
+    canvas.focus();
+    if (match.userInput && session.aiming) captureMouse();
+  }
+  function change(name: Mode) {
+    if (inactive()) return;
+    if (name === 'duel' && match.game?.winner) {
+      match.rematch();
+      return;
+    }
+    if (
+      match.mode !== 'duel' ||
+      match.game?.winner ||
+      (match.lag && match.screen === 'player' && session.phase === 'walk')
+    ) {
+      reset(name);
+      return;
+    }
+    layoutMenu(false);
+    clearInput();
+    unlock();
+    confirming = true;
+    question(
+      'CORNER POCKET',
+      name === 'duel' ? '重新争夺开球权？' : '退出本局对抗？',
+      '当前球局和记录不会保留。',
+      [
+        button('继续本局', backToPlay),
+        button(name === 'duel' ? '重新挑战' : '切到练习台', () => reset(name)),
+      ],
+    );
+  }
+  function dialog(open: boolean, help = false) {
+    clearInput();
+    layoutMenu(false);
+    paused = open;
+    $('veil').hidden = !open;
+    $('title').textContent = help ? '操作说明' : '已暂停';
+    $('instructions').hidden = !help;
+    $('houseRules').hidden = !help;
+    $('pauseActions').hidden = match.mode !== 'duel';
+    $('fresh').textContent = match.game?.winner ? '再来一局' : '重新挑战';
+    if (open) {
+      unlock();
+      $('resume').focus();
+    } else {
+      previous = performance.now();
+      canvas.focus();
+      audio.wake();
+      if (match.userInput && session.aiming) captureMouse();
+    }
+  }
+  function toggleAim() {
+    if (inactive() || session.overhead || !match.userInput) return;
+    const prev = session.phase;
+    const message = session.toggleAim();
+    if (message) {
+      notice(message);
+      return;
+    }
+    if (session.phase === 'aim' && prev === 'walk') {
+      if (!match.game || !match.game.shots) $('notice').hidden = true;
+      captureMouse();
+    }
+    if (session.phase === 'walk') unlock();
+  }
+  function updatePreview(now: number) {
+    if (!match.userInput || previewBusy || now - lastPreview < (session.phase === 'charging' ? 36 : 14))
+      return;
+    const task = session.takePreview();
+    if (!task) return;
+    lastPreview = now;
+    previewBusy = true;
+    worker
+      .request('preview', match.lag ? { ...task.data, balls: [task.data.balls[0]] } : task.data)
+      .then((result) => {
+        if (session.acceptPreview(task.id, result)) stage.guide.set(result);
+      })
+      .catch((e) => {
+        if (session.acceptPreview(task.id, null)) notice(errorMessage(e));
+      })
+      .finally(() => {
+        previewBusy = false;
+      });
+  }
+  function toggleSound() {
+    audio.toggle();
+    const action = audio.muted ? '开启声音' : '静音';
+    $('sound').setAttribute('aria-pressed', String(audio.muted));
+    $('sound').setAttribute('aria-label', action);
+    $('sound').title = action + ' (M)';
+  }
+  $('layout').onclick = () => layoutMenu($('layouts').hidden);
+  layoutBtns.forEach((b) => (b.onclick = () => change(b.dataset.layout as Mode)));
+  $('sound').onclick = toggleSound;
+  $('standAction').onclick = () => {
+    audio.wake();
+    canvas.focus();
+    toggleAim();
+  };
+  $('full').onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      notice('当前浏览器不允许全屏');
+    }
+  };
+  $('help').onclick = () => dialog(true, true);
+  $('resume').onclick = $('close').onclick = () => dialog(false);
+  $('fresh').onclick = () => {
+    paused = false;
+    $('veil').hidden = true;
+    change('duel');
+  };
+  $('practice').onclick = () => {
+    paused = false;
+    $('veil').hidden = true;
+    change('drill');
+  };
+  document.addEventListener('mousedown', (e) => {
+    if (!(e.target as Element).closest('.modes')) layoutMenu(false);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Tab' && !inactive()) e.preventDefault();
+    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    if (e.code === 'Escape') {
+      if (confirming) backToPlay();
+      else if (!$('layouts').hidden) layoutMenu(false);
+      else dialog(!paused);
+      return;
+    }
+    if (confirming) return;
+    if (e.code === 'KeyH') {
+      dialog(!paused, true);
+      return;
+    }
+    if (inactive()) return;
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      history(true);
+      return;
+    }
+    if (e.code === 'Space' && match.screen === 'lag-result') {
+      e.preventDefault();
+      advanceLag();
+      return;
+    }
+    if (e.code === 'KeyM') {
+      toggleSound();
+      return;
+    }
+    if (e.code === 'KeyR') {
+      change(match.mode);
+      return;
+    }
+    if (/^Digit[1-4]$/.test(e.code)) {
+      change((['drill', 'straight', 'break', 'duel'] as const)[Number(e.code.slice(-1)) - 1]);
+      return;
+    }
+    if (!match.userInput) return;
+    keys.add(e.code);
+    if (e.code === 'KeyV') session.peek(true);
+    if (e.code === 'KeyB') match.reconsider('place');
+    if (e.code === 'KeyC') match.reconsider('call');
+  });
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      // Pointer lock keeps the cursor over the canvas even when the log is visible.
+      if (!locked() || $('history').hidden || inactive()) return;
+      e.preventDefault();
+      $('history').scrollTop += e.deltaY * (e.deltaMode === 1 ? 22 : 1);
+    },
+    { passive: false },
+  );
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.code);
+    if (e.code === 'KeyV') session.peek(false);
+    if (e.code === 'Tab') history(false);
+    if (e.code === 'KeyF') spinEnd = performance.now() + 1300;
+  });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('mousedown', (e) => {
+    if (inactive() || session.overhead) return;
+    e.preventDefault();
+    canvas.focus();
+    audio.wake();
+    if (match.screen === 'place' && e.button === 0) {
+      pick = stage.tablePoint(e);
+      if (canPlace(session.balls, pick, match.game!.hand!)) match.place(pick);
+      else notice('请放在允许区域内，并避开其他球', 1600);
+      return;
+    }
+    if (!match.userInput) return;
+    if (e.button === 2) toggleAim();
+    else if (e.button === 1) {
+      middle = true;
+      dragged = 0;
+    } else if (e.button === 0) {
+      if (session.phase === 'walk') {
+        if (!match.lag) captureMouse();
+      } else {
+        const message = session.press(performance.now());
+        if (message) notice(message);
+      }
+    }
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (inactive() || !match.userInput) return;
+    if (e.button === 0) match.release(performance.now());
+    if (e.button === 1) {
+      if (middle && dragged < 3) {
+        session.center();
+        spinEnd = performance.now() + 1100;
+      }
+      middle = false;
+    }
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (inactive()) return;
+    if (match.screen === 'place') {
+      pick = stage.tablePoint(e);
+      return;
+    }
+    if (
+      (match.lag && session.phase === 'walk') ||
+      !match.userInput ||
+      (!locked() && !middle) ||
+      (e.movementX === 0 && e.movementY === 0)
+    )
+      return;
+    if (middle) dragged += Math.hypot(e.movementX, e.movementY);
+    const message = session.move(e.movementX, e.movementY, e.shiftKey, keys.has('KeyF'));
+    if (message) notice(message, 1100);
+  });
+  document.addEventListener('pointerlockchange', () => {
+    if (locked()) {
+      if (!wantedLock) document.exitPointerLock();
+      return;
+    }
+    if (!wantedLock) return;
+    clearInput();
+    if (session.aiming && !inactive()) dialog(true);
+  });
+  document.addEventListener('pointerlockerror', () => notice('鼠标未锁定，可按住中键拖动瞄准'));
+  window.addEventListener('pointercancel', clearInput);
+  canvas.addEventListener('mouseleave', () => {
+    if (!locked()) {
+      middle = false;
+      session.cancel();
+    }
+  });
+  window.addEventListener('blur', () => {
+    clearInput();
+    if ((session.phase !== 'walk' || match.screen !== 'player') && !inactive()) dialog(true);
+  });
+  document.addEventListener('visibilitychange', () => {
+    clearInput();
+    previous = performance.now();
+  });
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    clearInput();
+    paused = true;
+    fail('图形设备连接中断，请重新载入');
+  });
+  const spinDot = $('spin').querySelector('i')!;
+  function overlays(state: string) {
+    const key = `${state}-${match.screen}-${match.revision}-${innerWidth}-${innerHeight}`;
+    if (viewKey === key) return;
+    viewKey = key;
+    const g = match.game;
+    game.dataset.state = state;
+    game.dataset.phase = match.screen;
+    $('powerText').textContent = state === 'charging' ? '松开左键出杆' : '按住左键蓄力';
+    const lag = match.lag;
+    game.toggleAttribute('data-lag', !!lag);
+    $('lagInfo').hidden = !lag || match.screen === 'error';
+    if (lag) {
+      $('lagTitle').textContent = lag.attempt === 1 ? '首局比球' : `重新比球 · 第 ${lag.attempt} 次`;
+      $('lagHint').textContent =
+        state === 'follow' || state === 'overhead' || lag.result
+          ? '开球端在左　·　回球离左侧短库越近越好'
+          : state === 'walk'
+            ? '各碰一次远端底库，回球离开球端短库更近者先开球。'
+            : '松开左键同时出杆　·　别越过中线或碰侧库';
+    }
+    $('duelInfo').hidden = state !== 'opponent' && match.screen !== 'thinking';
+    $('actorLine').textContent =
+      match.screen === 'thinking'
+        ? '观察台面'
+        : g?.called
+          ? `黑八 · ${POCKET_NAMES[g.called]}`
+          : match.remark || '准备击球';
+    $('ruling').hidden = true;
+    const actions = $('actions');
+    actions.replaceChildren();
+    actions.hidden = true;
+    if (match.screen === 'error') {
+      question('TABLE 01', '这一杆没有结算', match.error, [
+        button('重试', () => match.retry()),
+        button('返回练习台', () => reset('drill')),
+      ]);
+      return;
+    }
+    if (lag?.result) {
+      $('notice').hidden = true;
+      question('首局比球', lagTitle(lag.result), lagSummary(lag.result), [
+        button(lag.result.winner ? '开始第一局' : '重新比球', advanceLag),
+      ]);
+      $('ruling').classList.add('lagResult');
+      return;
+    }
+    if (!g) return;
+    const tip = (heading: string, text: string) => {
+      const bar = document.createElement('div'),
+        strong = document.createElement('strong');
+      bar.className = 'tip';
+      strong.textContent = heading;
+      bar.append(strong, document.createTextNode(text));
+      actions.append(bar);
+      actions.hidden = false;
+      return bar;
+    };
+    if (match.screen === 'end') {
+      $('notice').hidden = true;
+      question(
+        `TABLE 01　/　${g.shots} SHOTS`,
+        g.action,
+        `${g.last}\n下一局由${g.winner === 'player' ? '你' : '马克'}开球`,
+        [button('再来一局', () => match.rematch()), button('返回练习台', () => reset('drill'))],
+      );
+    } else if (match.screen === 'choose' && g.pending) {
+      $('notice').hidden = true;
+      question(
+        'TABLE 01　/　轮到你选择',
+        g.pending.title,
+        g.last.split('\n')[0],
+        g.pending.options.map((choice) => button(choiceText[choice], () => match.choose(choice))),
+      );
+    } else if (state === 'place') {
+      const bar = tip(
+        g.action,
+        g.hand === 'head' ? '在左侧开球线后点击放球，击打线后球须先越线' : '移动鼠标选择球位，点击放球',
+      );
+      for (const id of g.headSpotOptions)
+        bar.append(button(`复位 ${id} 号球`, () => match.requestSpot(id)));
+    } else if (state === 'call') {
+      tip('黑八指袋', '点击你要打进的袋口');
+      setup.geometry.pockets.forEach(({ center }, i) => {
+        const id = OB_POCKETS[i];
+        const b = button('8', () => match.call(id));
+        b.className = 'pocket';
+        b.title = POCKET_NAMES[id];
+        b.setAttribute('aria-label', b.title);
+        Object.assign(b.style, stage.screenPoint(center));
+        actions.append(b);
+      });
+    } else if (state === 'walk' && (g.called || g.hand)) {
+      const bar = tip(g.called ? `黑八 · ${POCKET_NAMES[g.called]}` : '自由球已放置', '');
+      if (g.called) bar.append(button('C 改指袋', () => match.reconsider('call')));
+      if (g.hand) bar.append(button('B 重新摆球', () => match.reconsider('place')));
+    }
+  }
+  function hud(now: number) {
+    const state = match.userInput
+      ? session.view
+      : match.watching
+        ? 'opponent'
+        : match.screen === 'rolling'
+          ? session.phase
+          : match.screen;
+    overlays(state);
+    const { tipRight, tipUp } = session.aim;
+    $('spin').hidden =
+      !session.aiming || session.overhead || !(keys.has('KeyF') || now < spinEnd || tipRight || tipUp);
+    if (!$('spin').hidden) {
+      spinDot.style.left = `${50 + tipRight * 50}%`;
+      spinDot.style.top = `${50 - tipUp * 50}%`;
+    }
+    $('force').style.transform = `scaleX(${session.power})`;
+  }
+  function frame(now: number) {
+    const dt = Math.max(0, Math.min(0.25, (now - previous) * 0.001));
+    previous = now;
+    if (inactive()) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    const old = session.feet;
+    if (match.userInput && !match.lag && session.view === 'walk')
+      session.feet = walkPosition(old, session.white, session.look, keys, Math.min(0.05, dt));
+    const walking = old.x !== session.feet.x || old.y !== session.feet.y;
+    const impact = match.tick(now, dt);
+    updatePreview(now);
+    if (impact) audio.strike(impact, match.lag ? -0.51 : session.white.x * 0.55, match.lag?.mark.power);
+    const record = session.record;
+    if (session.phase === 'follow' && record) {
+      const t = Math.min(record.duration, session.time);
+      const origin = record.events[session.cursor]?.t ?? 0;
+      while (session.cursor < record.events.length && record.events[session.cursor].t <= t) {
+        const e = record.events[session.cursor++];
+        const cluster =
+          session.layout === 'break' &&
+          (match.game?.breaking ?? true) &&
+          e.kind === 'hit' &&
+          (e.a === 0 || e.b === 0) &&
+          record.ids.length === 16 &&
+          record.events[session.cursor + 2]?.t - e.t < 0.004 &&
+          (session.cursor === 1 || record.events[session.cursor - 2].t < e.t - 0.015);
+        audio.impact(e, Math.min(0.045, e.t - origin), cluster);
+      }
+      const rolling = stage.balls.sample(record, session.time);
+      audio.rolling(session.time >= record.duration ? 0 : rolling);
+      match.finish();
+    }
+    const interactive = match.screen === 'place' || match.screen === 'call';
+    const opponent = match.watching || !!(impact && match.plan);
+    const view: View =
+      match.lag && (match.lag.result || (session.phase === 'follow' && !impact))
+        ? 'overhead'
+        : opponent
+          ? 'opponent'
+          : interactive
+            ? 'overhead'
+            : match.screen === 'thinking' ||
+                match.screen === 'end' ||
+                match.screen === 'choose' ||
+                match.screen === 'error'
+              ? 'follow'
+              : impact
+                ? 'aim'
+                : session.view;
+    const hand = match.game?.hand;
+    stage.render(
+      {
+        view,
+        lag: match.lag
+          ? { mark: match.lag.mark, draw: match.lagDraw, result: match.lag.result }
+          : undefined,
+        balls: session.balls,
+        feet: session.feet,
+        look: session.look,
+        tilt: session.tilt,
+        walking,
+        white: session.balls.find((b) => !b.id) ?? { id: 0, x: 0, y: 0 },
+        aim: match.plan?.shot ?? session.aim,
+        elevation: match.plan?.elevation ?? session.preview?.elevation ?? 0.05,
+        draw: opponent ? match.npcDraw : session.draw,
+        showGuide: match.userInput && session.aiming && session.aligned,
+        interactive,
+        npcTime: opponent ? match.elapsed : undefined,
+        placing:
+          match.screen === 'place' && hand
+            ? { point: pick, ok: canPlace(session.balls, pick, hand), head: hand === 'head' }
+            : undefined,
+      },
+      dt,
+    );
+    hud(now);
+    requestAnimationFrame(frame);
+  }
+  reset('duel');
+  frame(performance.now());
+  $('loading').hidden = true;
+}
+void boot().catch(fail);

@@ -1,0 +1,62 @@
+# Corner Pocket 0.2 · Runtime credits
+
+The players, cue, bridge, furniture, hall, table, pocket collars, balls and guides
+are made from original geometry in src/render/. Labels, ball markings, contact
+masks and cloth weave are constructed at runtime. No concept art or assets from
+other games are used.
+
+## Pool sounds · Freesound
+
+The 12 WAVs in src/sounds/ are excerpts from the following recordings. Edits:
+trimmed individual contacts, converted the HQ previews to mono 44.1 kHz PCM16,
+filtered low frequencies, removed DC, faded edges and normalized the peaks.
+Playback varies gain, pitch and stereo position. The quiet felt bed is synthesized.
+
+* pocket.wav — adapted from “Pool Ball in pocket.wav” by jtroan, Freesound.
+  https://freesound.org/people/jtroan/sounds/241373/
+  Creative Commons Attribution 3.0 Unported (CC BY 3.0).
+  https://creativecommons.org/licenses/by/3.0/
+  The edited pocket sound is distributed under that same license.
+
+The following four sources are CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+* click-soft[2], click-mid[2], click-hard[2] — “Pool balls.wav” by bsumusictech.
+  https://freesound.org/people/bsumusictech/sounds/62331/
+* cue-low, cue-mid, cue-high — “S02-22 Billiards cue stick hits ball.wav” by craigsmith.
+  https://freesound.org/people/craigsmith/sounds/675330/
+* rail — “pool-ball-bounce-off-rail.wav” by mccarthy@bedmas.com.
+  https://freesound.org/people/mccarthy@bedmas.com/sounds/42364/
+* rack — “Pool_Table_Break.WAV” by AmberdeMeillon.
+  https://freesound.org/people/AmberdeMeillon/sounds/443052/
+
+## Three surface textures (diffuse, JPG, 1K)
+
+Source: Poly Haven. Assets under CC0 1.0 Universal.
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+* Brick Wall 02 — Dimitrios Savva, https://polyhaven.com/a/brick_wall_02
+  brick_wall_02_diff_1k.jpg · 1,032,279 B
+  SHA256 e80aad85ff49b70af5e554d28adf1009adca409fe5d89c2647595254f972df9c
+* Wood Floor Worn — Dimitrios Savva, https://polyhaven.com/a/wood_floor_worn
+  wood_floor_worn_diff_1k.jpg · 629,271 B
+  SHA256 db386853009b92b9edd7255b35c9f7b0d4b7de16837a7a9da8422148754bc758
+* Walnut Veneer 02 — Jenelle van Heerden, https://polyhaven.com/a/walnut_veneer_02
+  walnut_veneer_02_diff_1k.jpg · 592,833 B
+  SHA256 0e066c9876dc2517f2571f3d177e892b5631020d27b16cfd385a80a69493fdea
+
+## Code and typography
+
+* Three.js 0.187.0 including the RoundedBoxGeometry and BufferGeometryUtils
+  addons. https://threejs.org/ — MIT; see three.txt.
+* OpenBilliards, upstream revision d91013e479272f65533b508a4c851b549659a3b1.
+  https://github.com/facebookexperimental/openbilliards/tree/d91013e479272f65533b508a4c851b549659a3b1/web/dist/pool-wasm
+  Only the pinned physics module and bindings (vendor/openbilliards/) are used.
+  Unmodified upstream WASM; JS bundled by Vite. Copyright Meta Platforms, Inc.
+  and affiliates; MIT, Apache-2.0 derivatives including pooltool, Rust notices.
+  See OPENBILLIARDS-* for the upstream licenses, notices and third party inventory.
+* Yellowtail Latin 400 via Fontsource 5.3.1 — Apache-2.0; see yellowtail.txt.
+* Barlow Condensed Latin 600 via Fontsource 5.3.1 — SIL OFL 1.1; see barlow-condensed.txt.
+
+The offline HTML includes this directory in the template element with id 'licences'.

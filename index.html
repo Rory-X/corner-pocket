@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#100e0c" />
+    <link rel="icon" href="./eight.svg" />
+    <title>Corner Pocket · 街角台球馆</title>
+  </head>
+  <body>
+    <main id="game" data-state="loading">
+      <canvas id="table" tabindex="0" aria-label="街角台球馆，按 H 查看键鼠操作"></canvas>
+      <div class="vignette"></div>
+      <header>
+        <div class="identity">
+          <svg viewBox="0 0 52 52" aria-hidden="true" class="seal">
+            <circle cx="26" cy="26" r="23.2" />
+            <circle cx="26" cy="26" r="18" stroke-dasharray="42 8 3 6" />
+            <circle cx="26" cy="26" r="13" fill="currentColor" stroke="none" />
+            <text
+              x="26"
+              y="33.4"
+              text-anchor="middle"
+              stroke="none"
+              fill="#18140f"
+              font-family="Arial"
+              font-size="21"
+              font-weight="900"
+            >
+              8
+            </text>
+          </svg>
+          <div class="wordmark">
+            Corner Pocket<svg viewBox="0 0 144 10" aria-hidden="true">
+              <path d="M2 9Q66 -2 142 4Q64 3 2 9" />
+            </svg>
+          </div>
+        </div>
+        <div class="modes">
+          <button id="layout" aria-haspopup="true" aria-expanded="false">
+            <span id="layoutName">八球对抗 · 马克</span
+            ><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          <section id="layouts" hidden aria-label="切换球局">
+            <button data-layout="duel"><span>八球对抗 · 马克</span><kbd>4</kbd></button>
+            <strong>练习台</strong>
+            <button data-layout="drill"><span>自由练习</span><kbd>1</kbd></button>
+            <button data-layout="straight"><span>三球直线</span><kbd>2</kbd></button>
+            <button data-layout="break"><span>开球练习</span><kbd>3</kbd></button>
+          </section>
+        </div>
+        <nav>
+          <button id="sound" title="静音 (M)" aria-label="静音" aria-pressed="false">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor" />
+              <path class="wave" d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14" />
+              <path class="mute" d="m16 9 6 6m0-6-6 6" />
+            </svg>
+          </button>
+          <button id="full" title="全屏" aria-label="全屏">
+            <svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4" /></svg>
+          </button>
+          <button id="help" title="操作说明 (H)" aria-label="操作说明">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.5 9a2.6 2.6 0 1 1 4 2.2c-1 .6-1.5 1.1-1.5 2.4M12 17h.01" />
+            </svg>
+          </button>
+        </nav>
+      </header>
+      <aside id="lagInfo" hidden>
+        <div><strong id="lagTitle">首局比球</strong><span>你 · 白球</span><span>马克 · 黄球</span></div>
+        <p id="lagHint"></p>
+      </aside>
+      <div id="duelInfo" hidden><span class="actorName">Mark</span><span id="actorLine"></span></div>
+      <div id="actions" hidden></div>
+      <section id="ruling" role="dialog" aria-labelledby="rulingTitle" hidden>
+        <small id="rulingTag"></small>
+        <h2 id="rulingTitle"></h2>
+        <p id="rulingBody"></p>
+        <div id="answers"></div>
+      </section>
+      <div id="notice" role="status" hidden></div>
+      <aside id="history" hidden>
+        <h2>本桌记录</h2>
+        <ol></ol>
+      </aside>
+      <div id="spin" hidden>
+        <div class="cueball"><i></i></div>
+        <span>击点</span>
+      </div>
+      <footer>
+        <div class="hints" id="walking">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>走位</span><span><kbd>V</kbd>俯视</span
+          ><span><kbd>R</kbd><b id="resetLabel">重摆</b></span>
+        </div>
+        <div class="hints" id="aiming">
+          <span><kbd>Shift</kbd>精调</span><span><kbd>F</kbd>调击点</span><span><kbd>V</kbd>俯视</span
+          ><span
+            ><svg class="mouse" viewBox="0 0 22 30"><use href="#rightMouse" /></svg>起身</span
+          >
+        </div>
+        <div class="hints" id="charging">
+          <span
+            ><svg class="mouse" viewBox="0 0 22 30"><use href="#rightMouse" /></svg>取消蓄力</span
+          >
+        </div>
+        <div class="hints" id="overhead">
+          <span>松开 <kbd>V</kbd> 返回</span>
+        </div>
+        <button id="standAction">
+          <svg class="mouse" viewBox="0 0 22 30"><use href="#rightMouse" /></svg
+          ><span>右键俯身瞄准</span>
+        </button>
+        <div id="power">
+          <div class="powerTitle">
+            <svg class="mouse" viewBox="0 0 22 30"><use href="#leftMouse" /></svg
+            ><span id="powerText">按住左键蓄力</span>
+          </div>
+          <div class="scale"><div id="force"></div></div>
+        </div>
+      </footer>
+      <section id="veil" hidden>
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="title">
+          <button id="close" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" /></svg>
+          </button>
+          <small>CORNER POCKET &nbsp; / &nbsp; TABLE 01</small>
+          <h1 id="title">操作说明</h1>
+          <div id="instructions">
+            <p>
+              走到母球后方，右键俯身。光道表示母球经过的宽度，虚影表示首碰位置。短光道只提示目标球的初始方向。
+            </p>
+            <dl>
+              <dt>走位 · 观察</dt>
+              <dd>W A S D · 左键锁定后移动鼠标</dd>
+              <dt>俯身 / 起身</dt>
+              <dd>鼠标右键</dd>
+              <dt>瞄准 · 精调</dt>
+              <dd>移动鼠标 · 按住 Shift</dd>
+              <dt>调击点 · 回正</dt>
+              <dd>按住 F 移动鼠标 · 中键</dd>
+              <dt>蓄力 · 出杆</dt>
+              <dd>按住左键 · 松开</dd>
+              <dt>取消蓄力</dt>
+              <dd>鼠标右键</dd>
+              <dt>临时俯视 · 击球记录</dt>
+              <dd>按住 V · 按住 Tab</dd>
+              <dt>重摆 / 重新挑战 · 对抗</dt>
+              <dd>R · 4</dd>
+              <dt>练习：自由 / 直线 / 开球</dt>
+              <dd>1 / 2 / 3</dd>
+              <dt>重摆自由球 · 更改指袋</dt>
+              <dd>B · C（起身后）</dd>
+              <dt>静音 · 暂停</dt>
+              <dd>M · Esc</dd>
+            </dl>
+            <p>
+              蓄力时锁定方向和击点，接近满力会小幅往复。球杆触球才算出杆。浏览器不支持鼠标锁定时，可按住中键拖动。
+            </p>
+            <details class="credits">
+              <summary>台球录音与署名</summary>
+              <p>
+                落袋：<a
+                  href="https://freesound.org/people/jtroan/sounds/241373/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Pool Ball in pocket.wav · jtroan</a
+                >（<a
+                  href="https://creativecommons.org/licenses/by/3.0/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >CC BY 3.0</a
+                >）。
+              </p>
+              <p>
+                球碰球：bsumusictech；杆头：craigsmith；碰库：mccarthy@bedmas.com；散球：AmberdeMeillon（CC0）。
+              </p>
+              <p>以上来自 Freesound，已裁剪、转单声道、滤波、淡入淡出并调整音量。</p>
+            </details>
+          </div>
+          <div id="houseRules">
+            <p>
+              首局比球：你在左边打白球，马克在右边打黄球。右键俯身，左键蓄力，松开时双方同时出杆。各碰远端底库一次，停球后离开球端短库更近者先开球。可碰回来的近端短库，不能碰侧库、越过纵向中线或落袋。双方无效或距离相同就重比，按空格或点击按钮继续。
+            </p>
+            <p>再来一局由上一局赢家开球。重新挑战则从首局比球开始。</p>
+            <p>
+              八球对抗：开球后仍开放，普通球不用指袋。合法分球只播报一次；清完本组后，先点袋口再打黑八。按住
+              Tab 回看。
+            </p>
+          </div>
+          <button id="resume">返回球桌</button>
+          <div id="pauseActions">
+            <button id="fresh">重新挑战</button><button id="practice">返回练习台</button>
+          </div>
+        </div>
+      </section>
+      <div id="loading">
+        <div class="wordmark">Corner Pocket</div>
+        <p id="status">正在摆球…</p>
+        <button id="retry" hidden>重新载入</button>
+      </div>
+      <svg class="symbols" aria-hidden="true">
+        <defs>
+          <g id="mouseShell">
+            <rect x="2" y="1.5" width="18" height="27" rx="9" />
+            <path d="M2 13h18M11 2v11" />
+          </g>
+          <g id="rightMouse">
+            <use href="#mouseShell" />
+            <path fill="currentColor" d="M12 3a8 8 0 0 1 7 8v1h-7Z" />
+          </g>
+          <g id="leftMouse">
+            <use href="#mouseShell" />
+            <path fill="currentColor" d="M10 3a8 8 0 0 0-7 8v1h7Z" />
+          </g>
+        </defs>
+      </svg>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

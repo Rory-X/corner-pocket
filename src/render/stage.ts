@@ -1,0 +1,296 @@
+import type { LagResult } from '../game/lag.ts';
+import * as T from 'three';
+import { H, R } from '../game/constants.ts';
+import { chalkBlock } from './tailor.ts';
+import { mesh, flat, fade } from './primitives.ts';
+import type { Aim, Ball, Geometry, Point } from '../game/types.ts';
+import { finishes, buildTable } from './table.ts';
+import { makeRoom } from './room.ts';
+import { BallSet } from './balls.ts';
+import { character, makeCue } from './actors.ts';
+import { makeGuide } from './guide.ts';
+
+export type View = 'walk' | 'aim' | 'charging' | 'overhead' | 'follow' | 'opponent';
+export type Pose = {
+  view: View;
+  feet: Point;
+  look: number;
+  tilt: number;
+  walking: boolean;
+  white: Ball;
+  balls: readonly Ball[];
+  aim: Aim;
+  elevation: number;
+  draw: number;
+  showGuide: boolean;
+  npcTime?: number;
+  lag?: { mark: Aim; draw: number; result: LagResult | null };
+  placing?: { point: Point; ok: boolean; head: boolean };
+  interactive?: boolean;
+};
+const Y = new T.Vector3(0, 1, 0);
+const spectator = { x: 1.203, y: 2.17 };
+export function createStage(canvas: HTMLCanvasElement, geometry: Geometry) {
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false,
+    powerPreference: 'high-performance',
+  });
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(49, 1, 0.012, 36);
+  const overhead = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 9);
+  overhead.up.set(-1, 0, 0);
+  overhead.position.set(0, 3.02, 0);
+  overhead.lookAt(0, 0, 0);
+  const f = finishes();
+  const shade = makeRoom(scene, geometry, f);
+  const table = buildTable(scene, geometry, f);
+  table.name = 'Table 01';
+  chalkBlock(scene, [0.725, H + 0.0469, 0.86]);
+  chalkBlock(scene, [-0.728, H + 0.0469, -0.518]);
+  const landing = new T.MeshBasicMaterial({
+    color: 0xfff8de,
+    transparent: true,
+    opacity: 0.75,
+    depthWrite: false,
+  });
+  const ghost = mesh(scene, new T.SphereGeometry(R, 32, 24), landing);
+  const edge = mesh(scene, new T.RingGeometry(R + 0.003, R + 0.006, 64), landing);
+  edge.rotation.x = -Math.PI / 2;
+  const shadeBall = flat(scene, fade(0x061c1a, 0.72), 0, H + 0.0007, 0, 0.104, 0.104);
+  const line = flat(
+    scene,
+    new T.MeshBasicMaterial({ color: 0xffdfa0, transparent: true, opacity: 0.85 }),
+    0,
+    H + 0.001,
+    0.635,
+    1.27,
+    0.0045,
+  );
+  const balls = new BallSet(scene, geometry),
+    cue = makeCue(scene, f),
+    secondCue = makeCue(scene, f, true),
+    guide = makeGuide(scene);
+  const midline = flat(
+    scene,
+    new T.MeshBasicMaterial({ color: 0xfff4cf, transparent: true, opacity: 0.34, depthWrite: false }),
+    0,
+    H + 0.0009,
+    0,
+    0.0025,
+    geometry.length,
+  );
+  const measures = [0xfffaee, 0xffc431].map((color) => {
+    const ink = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false });
+    return {
+      bar: flat(scene, ink, 0, H + 0.001, 0, 0.004, 1),
+      tick: flat(scene, ink, 0, H + 0.0012, 0, 0.054, 0.004),
+    };
+  });
+  const player = character(scene, f, true),
+    guest = character(scene, f, false);
+  const eye = new T.Vector3(),
+    target = new T.Vector3(),
+    lookAt = new T.Vector3(),
+    offset = new T.Vector3();
+  let last: View = 'walk',
+    time = 0,
+    initial = true;
+  function resize() {
+    const w = Math.max(1, canvas.clientWidth),
+      h = Math.max(1, canvas.clientHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5, Math.sqrt(2450000 / (w * h))));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    const half = Math.max(0.95, 1.59 / camera.aspect);
+    overhead.left = -half * camera.aspect;
+    overhead.right = half * camera.aspect;
+    overhead.top = half;
+    overhead.bottom = -half;
+    overhead.updateProjectionMatrix();
+    overhead.updateMatrixWorld(true);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  function screenPoint(p: Point) {
+    const point = new T.Vector3(p.x, H, -p.y).project(overhead);
+    return { left: `${(1 + point.x) * 50}%`, top: `${(1 - point.y) * 50}%` };
+  }
+  function tablePoint(e: MouseEvent) {
+    const rect = canvas.getBoundingClientRect();
+    const vec = new T.Vector3(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      1 - ((e.clientY - rect.top) / rect.height) * 2,
+      0,
+    ).unproject(overhead);
+    return { x: vec.x, y: -vec.z };
+  }
+  function render(p: Pose, dt: number) {
+    const place = p.placing;
+    const lag = p.lag;
+    balls.setLag(!!lag);
+    midline.visible = !!lag;
+    measures.forEach(({ bar, tick }, i) => {
+      const b = p.balls.find((b) => b.id === i);
+      const score = i === 0 ? lag?.result?.player : lag?.result?.npc;
+      bar.visible = tick.visible = !!b && !!score && !score.fault && score.mm !== null;
+      if (b && bar.visible) {
+        const edge = -b.y + R,
+          nose = geometry.length / 2;
+        bar.scale.y = Math.max(0.0001, nose - edge);
+        bar.position.set(b.x, H + 0.001, (nose + edge) / 2);
+        tick.position.set(b.x, H + 0.0012, edge);
+      }
+    });
+    ghost.visible = shadeBall.visible = edge.visible = !!place;
+    line.visible = !!place?.head;
+    if (place) {
+      const { x, y } = place.point;
+      ghost.position.set(x, H + R, -y);
+      shadeBall.position.set(x, H + 0.0007, -y);
+      edge.position.set(x, H + 0.001, -y);
+      landing.color.setHex(place.ok ? 0xfff8de : 0xeb6245);
+    }
+    const { view, feet, white, aim } = p;
+    time += dt;
+    const heading = Math.atan2(white.x - feet.x, white.y - feet.y);
+    // `feet` is the shooting line at the right foot. Place the torso just left and
+    // behind it to leave the near corner and cue ball visible over the shoulder.
+    const hx = Math.sin(heading),
+      hz = Math.cos(heading);
+    player.root.position.set(feet.x - 0.32 * hz - 0.19 * hx, 0, -feet.y - 0.32 * hx + 0.19 * hz);
+    player.root.rotation.y = -heading;
+    player.root.visible = view === 'walk';
+    guest.root.visible = lag
+      ? view === 'walk'
+      : view !== 'overhead' && view !== 'opponent' && view !== 'follow';
+    guest.root.position.set(lag ? 0.485 : spectator.x, 0, lag ? 1.865 : -spectator.y);
+    guest.root.rotation.y = lag ? 0.09 : 2.48;
+    player.animate(time, dt, p.walking);
+    guest.animate(time, dt, false);
+    cue.rig.visible = view === 'aim' || view === 'charging' || view === 'opponent';
+    guide.root.visible = (view === 'aim' || view === 'charging') && p.showGuide;
+    secondCue.rig.visible = !!lag && cue.rig.visible;
+    if (lag && secondCue.rig.visible) secondCue.pose(p.balls[1], p.balls, lag.mark, 0.047, lag.draw);
+    const extended = cue.rig.visible && cue.pose(white, p.balls, aim, p.elevation, p.draw, p.npcTime);
+    // Overhead has its own camera. Releasing V restores the exact previous pose, not an orbit.
+    if (view === 'overhead') {
+      const half = Math.max(lag ? 1.1 : p.interactive ? 1.056 : 0.95, 1.59 / camera.aspect);
+      overhead.left = -half * camera.aspect;
+      overhead.right = half * camera.aspect;
+      overhead.top = half;
+      overhead.bottom = -half;
+      overhead.updateProjectionMatrix();
+      shade.visible = false;
+      renderer.render(scene, overhead);
+      return;
+    }
+    let fov = 50;
+    if (lag && view === 'walk') {
+      eye.set(0, 2.26, 3.01);
+      target.set(0, 0.825, 0.124);
+      fov = 49;
+    } else if (lag && (view === 'aim' || view === 'charging')) {
+      // Frame both hands in one shot and keep the two directions independent.
+      eye.set(-0.063, H + 0.64, 1.615);
+      target.set(-0.054, H + 0.028, 0.231);
+      fov = 44;
+    } else if (view === 'walk') {
+      const rotation = heading + p.look;
+      const s = Math.sin(rotation),
+        c = Math.cos(rotation);
+      eye.set(feet.x - s * 0.9 + c * 1.18, 1.95, -feet.y + c * 0.9 + s * 1.18);
+      target.set(eye.x + s * 2.71 - c * 1.72, 0.811 + p.tilt, eye.z - c * 2.71 - s * 1.72);
+      fov = 52;
+    } else if (view === 'opponent') {
+      const yaw = -aim.yaw;
+      const u = T.MathUtils.smoothstep(p.npcTime ?? 0, 0, 2.15);
+      offset.set(white.x, H, -white.y);
+      if (extended) {
+        // Long shot: show the fixed brass rest and the sliding shaft together.
+        eye.set(0.621 - u * 0.073, 0.295 - u * 0.045, -0.193 + u * 0.062);
+        target.set(0, 0.037 + 0.15 * Math.sin(p.elevation), 0.133);
+      } else {
+        eye.set(1.56 - u * 0.139, 0.676 - u * 0.13, -0.348 + u * 0.073);
+        target.set(-0.038, 0.183 + 0.23 * Math.sin(p.elevation), 0.461);
+      }
+      eye.applyAxisAngle(Y, yaw).add(offset);
+      target.applyAxisAngle(Y, yaw).add(offset);
+      fov = 41;
+    } else if (view === 'aim' || view === 'charging') {
+      const s = Math.sin(aim.yaw),
+        c = Math.cos(aim.yaw);
+      const lift = Math.max(0.246, 0.133 + 0.54 * Math.tan(Math.min(0.9, p.elevation)));
+      eye.set(white.x - s * 0.59, H + lift, -white.y + c * 0.59);
+      target.set(white.x + s * 0.327, H + 0.041 - lift * 0.053, -white.y - c * 0.327);
+      fov = 43;
+    } else {
+      // A high side view keeps the cue ball and far pockets together, even on a break.
+      offset.set(2.37, 2.72, 1.07).applyAxisAngle(Y, -Math.sign(Math.cos(aim.yaw)) * 0.07);
+      if (Math.sin(aim.yaw) > 0.35) offset.x *= -1;
+      eye.copy(offset);
+      target.set(0, H, 0);
+      fov = 48;
+    }
+    fov = Math.max(
+      fov,
+      (2 * Math.atan((Math.tan((fov * Math.PI) / 360) * 1.5) / camera.aspect) * 180) / Math.PI,
+    );
+    const mix =
+      initial ||
+      (lag && last !== view && (last === 'walk' || view === 'walk')) ||
+      (view === 'opponent' && last !== 'opponent') ||
+      (view === 'follow' && last === 'opponent')
+        ? 1
+        : 1 - Math.exp(-dt * (view === 'aim' || view === 'charging' ? 15 : view === 'follow' ? 10 : 12));
+    if ((last === 'aim' || last === 'charging') && view === 'walk') player.root.visible = false;
+    if (
+      view === 'walk' &&
+      camera.position.distanceTo(offset.copy(player.root.position).setY(1.48)) < 0.705 &&
+      !initial
+    )
+      player.root.visible = false;
+    camera.position.lerp(eye, mix);
+    lookAt.lerp(target, mix);
+    // Never shoot through the spectator as the shoulder camera follows the player.
+    const pos = guest.root.position;
+    if (Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z) < 0.83)
+      guest.root.visible = false;
+    camera.fov += mix * (fov - camera.fov);
+    camera.updateProjectionMatrix();
+    camera.lookAt(lookAt);
+    shade.visible = view !== 'follow' && camera.position.y < 2.12;
+    last = view;
+    initial = false;
+    renderer.render(scene, camera);
+  }
+  return { render, balls, guide, screenPoint, tablePoint };
+}
+
+export function walkPosition(
+  feet: Point,
+  white: Point,
+  look: number,
+  keys: Set<string>,
+  dt: number,
+): Point {
+  const a = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
+  const b = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
+  if (!a && !b) return feet;
+  const heading = Math.atan2(white.x - feet.x, white.y - feet.y) + look;
+  const dx = Math.cos(heading) * a + Math.sin(heading) * b,
+    dy = Math.cos(heading) * b - Math.sin(heading) * a;
+  const scale = (dt * 1.46) / Math.hypot(a, b);
+  const x = T.MathUtils.clamp(feet.x + dx * scale, -1.86, 2.25),
+    y = T.MathUtils.clamp(feet.y + dy * scale, -2.84, 2.59);
+  // Slide over each face independently so diagonal motion never tunnels through a rail.
+  const clear = (x: number, y: number) =>
+    Math.hypot(Math.max(0, Math.abs(x) - 0.767), Math.max(0, Math.abs(y) - 1.402)) >= 0.27 &&
+    Math.hypot(x - spectator.x, y - spectator.y) > 0.53;
+  const X = clear(x, feet.y) ? x : feet.x;
+  return { x: X, y: clear(X, y) ? y : feet.y };
+}

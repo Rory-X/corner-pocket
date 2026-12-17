@@ -1,0 +1,10 @@
+{
+  "name": "corner-pocket-engine-trial",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated physics evaluation only; not the game distribution",
+  "dependencies": {
+    "billiards-physics": "0.2.0"
+  }
+}

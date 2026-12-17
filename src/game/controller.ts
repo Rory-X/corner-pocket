@@ -1,0 +1,298 @@
+import { lagLayout, startLag, lagTitle, lagSummary, type LagSession } from './lag.ts';
+import { chooseForMark } from './npc.ts';
+import { Duel, type Player, type Plan, type Choice, type Turn } from './duel.ts';
+import { Practice, drawAt } from './practice.ts';
+import { POCKET_NAMES } from './constants.ts';
+import type { Ball, Layout, Playback, Point, Pocket, Setup, Shot } from './types.ts';
+
+export type Mode = Layout | 'duel';
+export type Screen =
+  | 'player'
+  | 'thinking'
+  | 'lining'
+  | 'place'
+  | 'call'
+  | 'choose'
+  | 'lag-result'
+  | 'end'
+  | 'error'
+  | 'rolling';
+export type Driver = {
+  lag: (shot: Shot, mark: Shot) => Promise<Playback>;
+  plan: (turn: Turn) => Promise<Plan>;
+  play: (balls: Ball[], shot: Shot) => Promise<Playback>;
+  rest: (balls: Ball[], reset: boolean) => void;
+  begin: (record: Playback) => void;
+  notice: (message: string, ms?: number) => void;
+  unlock: () => void;
+};
+export class TableController {
+  readonly stroke: Practice;
+  private setup: Setup;
+  private driver: Driver;
+  game: Duel | null = null;
+  lag: LagSession | null = null;
+  mode: Mode = 'drill';
+  screen: Screen = 'player';
+  revision = 0;
+  elapsed = 0;
+  plan: Plan | null = null;
+  private waiting = false;
+  error = '';
+  remark = '';
+  private run = 0;
+  private lastRemark = -5;
+  private activeShot: Shot | null = null;
+  constructor(setup: Setup, driver: Driver) {
+    this.setup = setup;
+    this.driver = driver;
+    this.stroke = new Practice(setup);
+  }
+  get userInput() {
+    return this.screen === 'player' && (!this.game || this.game.turn === 'player');
+  }
+  get watching() {
+    return !!this.plan && (this.screen === 'lining' || this.stroke.phase === 'stroke');
+  }
+  get history() {
+    return this.game?.history ?? this.lag?.history ?? this.stroke.history;
+  }
+  get npcDraw() {
+    const t = this.elapsed;
+    if (!this.plan || this.screen !== 'lining') return this.stroke.draw;
+    const warm =
+      0.024 + 0.068 * (0.5 - 0.5 * Math.cos(2 * Math.PI * Math.max(0, Math.min(2, (t - 0.42) / 0.54))));
+    const u = Math.min(1, Math.max(0, (t - 1.5) / 0.52));
+    return warm + (drawAt(this.plan.shot.power) - warm) * u * u * (3 - 2 * u);
+  }
+  get lagDraw() {
+    const lag = this.lag,
+      s = this.stroke;
+    if (!lag) return 0;
+    const back = drawAt(lag.mark.power);
+    if (s.phase === 'stroke') return (back * s.draw) / drawAt(s.power);
+    if (s.phase === 'follow') return 0;
+    if (s.phase === 'charging') return 0.033 + (back - 0.033) * Math.min(1, s.power / 0.21);
+    return 0.033 + 0.011 * Math.sin(this.elapsed * 5);
+  }
+  // Only a new challenge lags. A decided opener is used by continueLag/rematch.
+  start(mode: Mode, first?: Player, seed = Math.floor(Math.random() * 4294967296)) {
+    this.mode = mode;
+    this.run = 0;
+    this.lastRemark = -5;
+    this.game = mode === 'duel' && first ? new Duel(this.setup.rack, first, seed) : null;
+    this.lag = mode === 'duel' && !first ? startLag(seed) : null;
+    if (mode !== 'duel') this.stroke.reset(mode);
+    this.route(true);
+  }
+  continueLag() {
+    const lag = this.lag;
+    if (this.screen !== 'lag-result' || !lag?.result) return;
+    const first = lag.result.winner;
+    if (!first) {
+      this.lag = startLag(lag.seed, lag);
+      this.route(true);
+      return;
+    }
+    this.start('duel', first, lag.seed);
+    this.game!.history.push(...lag.history);
+    this.driver.notice(`首局　·　${this.game!.action}`);
+  }
+  rematch() {
+    if (this.screen !== 'end' || !this.game?.winner) return;
+    this.start('duel', this.game.winner);
+    this.driver.notice(`胜方开球　·　${this.game!.action}`);
+  }
+  private route(reset = false) {
+    this.revision++;
+    this.elapsed = 0;
+    this.plan = null;
+    this.waiting = false;
+    this.error = '';
+    this.activeShot = null;
+    const game = this.game;
+    this.remark = '';
+    this.driver.unlock();
+    if ((game || this.lag) && reset) this.stroke.reset('break');
+    if (this.lag && !this.lag.result) {
+      this.stroke.install(lagLayout());
+      this.stroke.feet = { ...this.stroke.feet, x: this.stroke.white.x };
+    }
+    if (game) this.stroke.install(game.balls);
+    this.driver.rest(this.stroke.balls, reset);
+    this.screen = this.lag?.result
+      ? 'lag-result'
+      : !game
+        ? 'player'
+        : game.winner
+          ? 'end'
+          : game.turn === 'npc'
+            ? 'thinking'
+            : game.pending
+              ? 'choose'
+              : game.needsPlacement
+                ? 'place'
+                : game.needsCall
+                  ? 'call'
+                  : 'player';
+  }
+  choose(choice: Choice) {
+    const g = this.game;
+    if (!g || this.screen !== 'choose') return;
+    const text = g.choose(choice);
+    this.route(g.breaking);
+    this.driver.notice(text, 3600);
+  }
+  requestSpot(id: number) {
+    if (this.screen !== 'place' || !this.game) return;
+    const text = this.game.requestSpot(id);
+    this.route();
+    this.driver.notice(text);
+  }
+  place(p: Point) {
+    if (this.screen !== 'place' || !this.game) return;
+    this.game.place(p);
+    this.route();
+  }
+  call(p: Pocket) {
+    if (this.screen !== 'call' || !this.game) return;
+    this.game.call(p);
+    this.route();
+    this.driver.notice(`黑八指定${POCKET_NAMES[p]}　·　按 C 可改选`);
+  }
+  reconsider(which: 'call' | 'place') {
+    const g = this.game;
+    if (!g || !this.userInput || this.stroke.phase !== 'walk' || this.stroke.overhead) return;
+    if (which === 'call' && g.called) g.called = undefined;
+    else if (which === 'place' && g.hand) g.reposition();
+    else return;
+    this.route();
+  }
+  release(now: number) {
+    if (!this.userInput || (this.game && !this.game.ready)) return;
+    const job = this.stroke.release(now);
+    if (job) this.submit(job);
+  }
+  private submit(job: { id: number; data: { balls: Ball[]; shot: Shot } }) {
+    const key = this.revision;
+    this.screen = 'rolling';
+    this.activeShot = job.data.shot;
+    const lag = this.lag;
+    const task = lag
+      ? this.driver.lag(job.data.shot, lag.mark)
+      : this.driver.play(job.data.balls, job.data.shot);
+    task
+      .then((record) => {
+        if (lag && !record.lag) throw new Error('比球记录不完整，请重新出杆');
+        if (key === this.revision && this.stroke.acceptShot(job.id, record)) this.driver.begin(record);
+      })
+      .catch((e) => {
+        if (key !== this.revision || !this.stroke.acceptShot(job.id, null)) return;
+        if (this.plan) this.fail(e);
+        else {
+          this.screen = 'player';
+          this.driver.notice(String(e instanceof Error ? e.message : e));
+        }
+      });
+  }
+  private fail(e: unknown) {
+    this.error = e instanceof Error ? e.message : String(e);
+    this.screen = 'error';
+    this.driver.unlock();
+  }
+  retry() {
+    if (this.screen !== 'error' || (!this.game && !this.lag)) return;
+    const shot = this.activeShot,
+      plan = this.plan;
+    // No penalty for a failed computation. Retry the same committed input, not a new roll.
+    this.route();
+    if (shot) {
+      this.plan = plan;
+      this.submit(this.stroke.computerStroke(shot));
+    }
+  }
+  // A rare table-side line, separate from the official log and the planner's RNG.
+  private comment(g: Duel) {
+    if (g.shots - this.lastRemark < 5 || g.breaking || g.called || g.pending) return '';
+    const roll = (Math.imul(g.snapshot.seed ^ 0x45d9f3b, 0x9e3779b1) >>> 0) / 4294967296;
+    if (roll > 0.39) return '';
+    const lines = g.hand
+      ? ['这份大礼，我收下了。', '那我可就不客气了。']
+      : this.run >= 2
+        ? ['要不要先去续杯？', '手感来了，再来一杆。']
+        : this.run <= -2
+          ? ['刚才那几杆，漂亮。', '总算轮到我了。']
+          : [];
+    if (!lines.length) return '';
+    this.lastRemark = g.shots;
+    return `“${lines[Number(roll > 0.195)]}”`;
+  }
+  private think() {
+    const g = this.game!,
+      key = this.revision;
+    if (g.pending) {
+      const text = g.choose(chooseForMark(g));
+      this.route(g.breaking);
+      this.driver.notice(text, 3500);
+      return;
+    }
+    if (g.headSpotOptions.length) {
+      const text = g.requestSpot(g.headSpotOptions[0]);
+      this.route();
+      this.driver.notice(text);
+      return;
+    }
+    this.waiting = true;
+    this.driver
+      .plan(g.snapshot)
+      .then((plan) => {
+        if (key !== this.revision) return;
+        if (plan.place) g.place(plan.place);
+        if (plan.called) g.call(plan.called);
+        if (!g.ready) throw new Error('对手未完成摆球或指袋');
+        this.stroke.install(g.balls);
+        this.driver.rest(g.balls, false);
+        this.elapsed = 0;
+        this.plan = plan;
+        this.screen = 'lining';
+        this.remark = this.comment(g);
+        if (plan.called) this.driver.notice(`马克指定黑八进${POCKET_NAMES[plan.called]}`, 2350);
+      })
+      .catch((e) => {
+        if (key === this.revision) this.fail(e);
+      });
+  }
+  tick(now: number, dt: number) {
+    this.elapsed += dt;
+    if (this.screen === 'thinking' && !this.waiting && this.elapsed > 0.94) this.think();
+    if (this.screen === 'lining' && this.plan && this.elapsed >= 2.18)
+      this.submit(this.stroke.computerStroke(this.plan.shot));
+    return this.stroke.advance(now, this.stroke.phase === 'stroke' ? Math.min(0.06, dt) : dt);
+  }
+  finish() {
+    const s = this.stroke,
+      record = s.record;
+    if (!record || s.phase !== 'follow' || s.time < record.duration + 0.22 || this.screen !== 'rolling')
+      return;
+    try {
+      if (this.lag) {
+        if (!record.lag) throw new Error('比球记录缺失');
+        this.lag.result = record.lag;
+        this.lag.history.unshift(
+          `比球 ${this.lag.attempt}　${lagTitle(record.lag)}\n${lagSummary(record.lag)}`,
+        );
+        s.install(record.final);
+        this.route();
+        return;
+      }
+      const shooter = this.game?.turn;
+      const text = this.game ? this.game.settle(record) : s.finish();
+      if (shooter)
+        this.run = shooter === 'player' ? Math.min(this.run, 0) - 1 : Math.max(this.run, 0) + 1;
+      this.route();
+      if (text) this.driver.notice(text, this.game ? 3650 : 2900);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+}
