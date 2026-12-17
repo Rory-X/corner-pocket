@@ -16,6 +16,7 @@ export type Screen =
   | 'call'
   | 'choose'
   | 'lag-result'
+  | 'deadlock'
   | 'end'
   | 'error'
   | 'rolling';
@@ -40,6 +41,44 @@ export class TableController {
   revision = 0;
   elapsed = 0;
   plan: Plan | null = null;
+  private past = { player: 0, npc: 0 };
+  get score() {
+    const winner = this.game?.winner;
+    return {
+      player: this.past.player + Number(winner === 'player'),
+      npc: this.past.npc + Number(winner === 'npc'),
+      rack: this.past.player + this.past.npc + 1,
+    };
+  }
+  get scoreText() {
+    const s = this.score;
+    return `第 ${s.rack} 局　·　你 ${s.player} : ${s.npc} 马克`;
+  }
+  get canConcede() {
+    return !!this.game && !this.game.winner && this.screen !== 'rolling';
+  }
+  concede() {
+    if (!this.canConcede) return;
+    this.game!.concede('player');
+    this.route();
+  }
+  resolveStall(accept: boolean) {
+    if (this.screen !== 'deadlock' || !this.game) return;
+    const text = this.game.resolveStall(accept);
+    this.route(accept);
+    this.driver.notice(text, 3400);
+  }
+  defend() {
+    const g = this.game;
+    if (!g || !this.userInput || this.stroke.overhead || !['walk', 'aim'].includes(this.stroke.phase))
+      return;
+    if (!g.mayDefend) {
+      this.driver.notice('已分组且还有本组球时才能声明防守', 1900);
+      return;
+    }
+    g.declareSafety(!g.safety);
+    this.driver.notice(g.safety ? '本杆声明防守，合法进球也换手' : '已取消防守声明', 1800);
+  }
   private waiting = false;
   private walkSeconds = 0;
   error = '';
@@ -81,6 +120,7 @@ export class TableController {
   }
   // Only a new challenge lags. A decided opener is used by continueLag/rematch.
   start(mode: Mode, first?: Player, seed = Math.floor(Math.random() * 4294967296)) {
+    this.past = { player: 0, npc: 0 };
     this.mode = mode;
     this.run = 0;
     this.lastRemark = -5;
@@ -104,7 +144,9 @@ export class TableController {
   }
   rematch() {
     if (this.screen !== 'end' || !this.game?.winner) return;
+    const { player, npc } = this.score;
     this.start('duel', this.game.winner);
+    this.past = { player, npc };
     this.driver.notice(`胜方开球　·　${this.game!.action}`);
   }
   private route(reset = false) {
@@ -131,15 +173,17 @@ export class TableController {
         ? 'player'
         : game.winner
           ? 'end'
-          : game.turn === 'npc'
-            ? 'thinking'
-            : game.pending
-              ? 'choose'
-              : game.needsPlacement
-                ? 'place'
-                : game.needsCall
-                  ? 'call'
-                  : 'player';
+          : game.stall.offer
+            ? 'deadlock'
+            : game.turn === 'npc'
+              ? 'thinking'
+              : game.pending
+                ? 'choose'
+                : game.needsPlacement
+                  ? 'place'
+                  : game.needsCall
+                    ? 'call'
+                    : 'player';
   }
   choose(choice: Choice) {
     const g = this.game;
@@ -244,6 +288,7 @@ export class TableController {
         if (key !== this.revision) return;
         if (plan.place) g.place(plan.place);
         if (plan.called) g.call(plan.called);
+        if (plan.safety) g.declareSafety(true);
         if (!g.ready) throw new Error('对手未完成摆球或指袋');
         this.stroke.install(g.balls);
         this.driver.rest(g.balls, false);
@@ -296,8 +341,8 @@ export class TableController {
       const text = this.game ? this.game.settle(record) : s.finish();
       if (shooter)
         this.run = shooter === 'player' ? Math.min(this.run, 0) - 1 : Math.max(this.run, 0) + 1;
-      this.route();
-      if (before && this.game) {
+      this.route(!!this.game?.breaking);
+      if (before && this.game && !this.game.stall.offer && !this.game.breaking) {
         const line = afterShot(before, this.game, record, this.run, this.lastRemark);
         if (line) {
           this.lastRemark = this.game.shots;

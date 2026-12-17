@@ -271,9 +271,16 @@ export function analyseTurn(turn: Turn, engine: Engine) {
     } catch {
       return;
     }
-    const result = judge({ ...turn, balls, called }, out);
+    const safety = play === 'contain' && !!turn.group && !eight;
+    const result = judge({ ...turn, balls, called, safety }, out);
     const line: Candidate = {
-      plan: { shot, called, place: turn.hand ? r.white : undefined, elevation: out.elevation },
+      plan: {
+        ...(safety ? { safety: true } : {}),
+        shot,
+        called,
+        place: turn.hand ? r.white : undefined,
+        elevation: out.elevation,
+      },
       difficulty: r.contact + Math.abs(r.cut) * 0.42 + (play === 'bank' ? 0.29 : 0),
       score: 0,
       play,

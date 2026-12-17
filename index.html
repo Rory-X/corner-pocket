@@ -93,6 +93,7 @@
         <p id="rulingBody"></p>
         <div id="answers"></div>
       </section>
+      <aside id="defending" hidden>本杆防守　·　Q 取消</aside>
       <div id="notice" role="status" hidden></div>
       <aside id="history" hidden>
         <h2>本桌记录</h2>
@@ -141,6 +142,7 @@
           </button>
           <small>CORNER POCKET &nbsp; / &nbsp; TABLE 01</small>
           <h1 id="title">操作说明</h1>
+          <div id="matchScore" hidden></div>
           <section id="jukebox" aria-label="球馆音乐">
             <div class="record" aria-hidden="true"><span id="musicNumber"></span></div>
             <div class="track" aria-live="polite">
@@ -196,6 +198,8 @@
               <dd>R · 4</dd>
               <dt>练习：自由 / 直线 / 开球</dt>
               <dd>1 / 2 / 3</dd>
+              <dt>声明 / 取消防守</dt>
+              <dd>Q · 站立或瞄准时，蓄力前</dd>
               <dt>重摆自由球 · 更改指袋</dt>
               <dd>B · C（起身后）</dd>
               <dt>播放 / 暂停音乐 · 下一首</dt>
@@ -266,7 +270,8 @@
             <p>
               首局比球：你在左边打白球，马克在右边打黄球。右键俯身，左键蓄力，松开时双方同时出杆。各碰远端底库一次，停球后离开球端短库更近者先开球。可碰回来的近端短库，不能碰侧库、越过纵向中线或落袋。双方无效或距离相同就重比，按空格或点击按钮继续。
             </p>
-            <p>再来一局由上一局赢家开球。重新挑战则从首局比球开始。</p>
+            <p>再来一局保留比分，赢家开球。重新挑战清零并重新比球。按 Tab 或 Esc 查看比分；暂停菜单中可二次确认认输。</p>
+            <p>分组后还有本组球时可按 Q 声明防守，即使合法打进本组球也换手，进球不复位。犯规照判。连续六次上手没有进球且目标球布局重复，可协商重摆，或各再打三次；僵局重摆不计胜负。</p>
             <p>
               八球对抗：开球后仍开放，普通球不用指袋。合法分球只播报一次；清完本组后，先点袋口再打黑八。按住
               Tab 回看。
@@ -275,6 +280,7 @@
           <button id="resume">返回球桌</button>
           <div id="pauseActions">
             <button id="fresh">重新挑战</button><button id="practice">返回练习台</button>
+            <button id="concede" hidden>本局认输</button>
           </div>
         </div>
       </section>

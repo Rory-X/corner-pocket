@@ -490,6 +490,7 @@ test('10 seeded self-play racks: both sides use the same referee and kernel, thr
       assert.equal(!!p.place, g.needsPlacement);
       if (p.place) g.place(p.place);
       if (p.called) g.call(p.called);
+      if (p.safety) g.declareSafety(true);
       assert.ok(g.ready);
       assert.equal(g.balls[0].id, 0);
       assert.ok(Number.isFinite(p.shot.yaw) && p.shot.power > 0 && p.shot.power <= 1);

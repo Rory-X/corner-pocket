@@ -1159,3 +1159,20 @@ h2 {
   top: 24%;
 }
 #game:has(#veil:not([hidden])) #quip {visibility:hidden;}
+
+#defending {
+  position:absolute;
+  left: var(--edge);
+  bottom: calc(5vh + 70px);
+  pointer-events:none;
+  color: var(--gold);
+  padding: 7px 12px;
+  font-size:14px;
+  background:#191611c9;
+  border-radius:5px;
+  border-left:2px solid var(--gold);
+}
+#game[data-state='walk'] #defending { bottom: 16vh; }
+#matchScore { color: var(--gold); margin: -4px 0 15px; font-variant-numeric: tabular-nums; }
+#pauseActions button { min-width: 100px; }
+#pauseActions #concede:not(:hover) {color: #ffc6a3;}

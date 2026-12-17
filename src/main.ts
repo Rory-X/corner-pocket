@@ -108,6 +108,7 @@ async function boot() {
   }
   function history(visible: boolean) {
     if (visible) {
+      $('history').querySelector('h2')!.textContent = match.game ? match.scoreText : '本桌记录';
       const list = $('history').querySelector('ol')!;
       list.replaceChildren(
         ...(match.history.length ? match.history : ['本桌还没有出杆']).map((text) => {
@@ -206,6 +207,9 @@ async function boot() {
     $('instructions').hidden = !help;
     $('houseRules').hidden = !help;
     $('pauseActions').hidden = radio || match.mode !== 'duel';
+    $('concede').hidden = !match.canConcede || help;
+    $('matchScore').hidden = !match.game || radio || help;
+    $('matchScore').textContent = match.scoreText;
     $('fresh').textContent = match.game?.winner ? '再来一局' : '重新挑战';
     if (open) {
       unlock();
@@ -356,6 +360,19 @@ async function boot() {
   };
   $('help').onclick = () => dialog(true, true);
   $('resume').onclick = $('close').onclick = () => dialog(false);
+  $('concede').onclick = () => {
+    if (!paused || !match.canConcede) return;
+    paused = false;
+    confirming = true;
+    $('veil').hidden = true;
+    question(match.scoreText, '确认本局认输？', '本局将判马克胜，下一局由马克开球。', [
+      button('继续本局', backToPlay),
+      button('确认认输', () => {
+        match.concede();
+        backToPlay();
+      }),
+    ]);
+  };
   $('fresh').onclick = () => {
     paused = false;
     $('veil').hidden = true;
@@ -436,6 +453,10 @@ async function boot() {
       return;
     }
     keys.add(e.code);
+    if (e.code === 'KeyQ') {
+      match.defend();
+      return;
+    }
     if (e.code === 'KeyV') session.peek(true);
     if (e.code === 'KeyB') match.reconsider('place');
     if (e.code === 'KeyC') match.reconsider('call');
@@ -552,7 +573,7 @@ async function boot() {
   $('power').style.setProperty('--rebound', `${charge.edge * 100}%`);
   const spinDot = $('spin').querySelector('i')!;
   function overlays(state: string) {
-    const key = `${state}-${match.screen}-${match.revision}-${innerWidth}-${innerHeight}`;
+    const key = `${state}-${match.screen}-${match.revision}-${match.game?.safety}-${innerWidth}-${innerHeight}`;
     if (viewKey === key) return;
     viewKey = key;
     const g = match.game;
@@ -579,11 +600,15 @@ async function boot() {
           ? '绕台就位　·　空格跳过'
           : g?.called
             ? `黑八 · ${POCKET_NAMES[g.called]}`
-            : '准备击球';
+            : g?.safety
+              ? '本杆声明防守'
+              : '准备击球';
     $('ruling').hidden = true;
     const actions = $('actions');
     actions.replaceChildren();
     actions.hidden = true;
+    $('defending').hidden = !g?.safety || !match.userInput || session.overhead;
+    $('defending').textContent = state === 'charging' ? '本杆防守' : '本杆防守　·　Q 取消';
     if (match.screen === 'error') {
       question('TABLE 01', '这一杆没有结算', match.error, [
         button('重试', () => match.retry()),
@@ -610,13 +635,28 @@ async function boot() {
       actions.hidden = false;
       return bar;
     };
-    if (match.screen === 'end') {
+    if (match.screen === 'deadlock') {
       $('notice').hidden = true;
       question(
-        `TABLE 01　/　${g.shots} SHOTS`,
+        match.scoreText,
+        '马克提议重摆',
+        `${g.last.split('\n')[0]}\n连续六次上手没有进球，目标球位置重复。重摆不计胜负，仍由${g.opener === 'player' ? '你' : '马克'}开球。`,
+        [
+          button('同意重摆', () => match.resolveStall(true)),
+          button('各再打三次', () => match.resolveStall(false)),
+        ],
+      );
+    } else if (match.screen === 'end') {
+      $('notice').hidden = true;
+      question(
+        `${match.scoreText}　/　${g.shots} 杆`,
         g.action,
         `${g.last}\n下一局由${g.winner === 'player' ? '你' : '马克'}开球`,
-        [button('再来一局', () => match.rematch()), button('返回练习台', () => reset('drill'))],
+        [
+          button('再来一局', () => match.rematch()),
+          button('重新挑战', () => reset('duel')),
+          button('返回练习台', () => reset('drill')),
+        ],
       );
     } else if (match.screen === 'choose' && g.pending) {
       $('notice').hidden = true;
@@ -754,6 +794,7 @@ async function boot() {
               : match.screen === 'thinking' ||
                   match.screen === 'end' ||
                   match.screen === 'choose' ||
+                  match.screen === 'deadlock' ||
                   match.screen === 'error'
                 ? 'follow'
                 : impact || follow !== null

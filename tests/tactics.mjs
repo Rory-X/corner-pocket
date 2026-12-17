@@ -47,7 +47,12 @@ function plan(balls, overrides = {}) {
   const out = engine.play(start, shot);
   assert.equal(elevation, out.elevation);
   assert.equal(!!called, onEight(t.group, start));
-  return { ...analysed, traces, out, verdict: judge({ ...t, balls: start, called }, out) };
+  return {
+    ...analysed,
+    traces,
+    out,
+    verdict: judge({ ...t, balls: start, called, safety: analysed.plan.safety }, out),
+  };
 }
 
 test('one-ply geometry is not a second shot: actual follow-up trials use a fresh table, no persisted hand', () => {
@@ -123,6 +128,7 @@ test('containment and opponent response are tested under the other group and the
   ];
   const p = plan(balls);
   assert.equal(p.play, 'contain');
+  assert.equal(p.plan.safety, true);
   assert.equal(p.verdict.action, 'pass');
   assert.ok(p.stats.replies > 0);
   const replies = p.traces.filter((t) => t.balls !== balls);
