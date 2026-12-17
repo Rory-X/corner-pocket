@@ -1,9 +1,18 @@
-import { blank, stamp, lastTurns, restore, type Journal, type Clip, type Entry } from './journal.ts';
+import {
+  blank,
+  openRack,
+  stamp,
+  lastTurns,
+  restore,
+  type Journal,
+  type Clip,
+  type Entry,
+} from './journal.ts';
 import { afterShot, type Reaction } from './remarks.ts';
 import { WorkerFault } from './matchClient.ts';
 import { lagLayout, startLag, lagTitle, lagSummary, type LagSession } from './lag.ts';
 import { chooseForMark } from './npc.ts';
-import { Duel, type Player, type Plan, type Choice, type Turn } from './duel.ts';
+import { type Duel, type Player, type Plan, type Choice, type Turn } from './duel.ts';
 import { Practice, drawAt } from './practice.ts';
 import { POCKET_NAMES } from './constants.ts';
 import type { Ball, Layout, Playback, Point, Pocket, Setup, Shot } from './types.ts';
@@ -170,7 +179,7 @@ export class TableController {
     this.book = mode === 'duel' ? blank(this.setup, seed, first) : null;
     this.run = 0;
     this.lastRemark = -5;
-    this.game = mode === 'duel' && first ? new Duel(this.setup.rack, first, seed) : null;
+    this.game = this.book && first ? openRack(this.setup, this.book, first) : null;
     this.lag = mode === 'duel' && !first ? startLag(seed) : null;
     if (mode !== 'duel') this.stroke.reset(mode);
     this.route(true);
@@ -185,13 +194,11 @@ export class TableController {
       this.route(true);
       return;
     }
-    const book = this.book,
-      clips = this.clips;
-    this.start('duel', first, lag.seed);
-    this.book = book;
-    this.clips = clips;
-    this.game!.history.push(...lag.history);
-    this.driver.notice(`首局　·　${this.game!.action}`);
+    this.game = openRack(this.setup, this.book!, first);
+    this.lag = null;
+    this.game.history.push(...lag.history);
+    this.route(true);
+    this.driver.notice(`首局　·　${this.game.action}`);
   }
   rematch() {
     if (this.screen !== 'end' || !this.game?.winner) return;

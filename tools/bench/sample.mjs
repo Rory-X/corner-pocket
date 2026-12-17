@@ -90,13 +90,16 @@ export async function run({ scene, seconds }) {
     return probes;
   }
   // Measure a real post-break NPC turn, not the inexpensive opening stroke.
-  let opening;
+  const openings = [];
   if (scene === 'npc') {
-    reset('break');
-    opening = await worker.request('play', {
-      balls: s.balls,
-      shot: { yaw: 0.01, tipRight: 0, tipUp: 0, power: 0.95 },
-    });
+    for (let seed = 17413; seed < 17416; seed++) {
+      m.start('duel', 'player', seed);
+      const record = await worker.request('play', {
+        balls: s.balls,
+        shot: { yaw: 0.01, tipRight: 0, tipUp: 0, power: 0.95 },
+      });
+      openings.push({ seed, record });
+    }
   }
   let sample = [],
     previous = 0,
@@ -119,8 +122,9 @@ export async function run({ scene, seconds }) {
   };
   function start() {
     if (scene === 'npc') {
-      m.start('duel', 'player', 17413 + sequence++);
-      m.game.settle(opening);
+      const { seed, record } = openings[sequence++ % openings.length];
+      m.start('duel', 'player', seed);
+      m.game.settle(record);
       m.route();
       if (m.screen !== 'thinking' || !m.game.ready) throw Error('missing open-table NPC turn');
     } else reset(scene === 'break' ? 'break' : 'drill');
@@ -179,7 +183,7 @@ export async function run({ scene, seconds }) {
         if (s.phase === 'charging' && now - phaseAt > 1900) {
           m.release(now);
           shootAt = now;
-          watch = firstShot === undefined;
+          watch = measured && firstShot === undefined;
         }
         if (s.phase === 'follow' && s.time > 2.4) start();
       } else if (scene === 'npc') {

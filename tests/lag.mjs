@@ -6,6 +6,7 @@ import { initSync } from '../vendor/openbilliards/pool_wasm.js';
 import { createEngine } from '../src/game/physicsClient.ts';
 import { powerAt } from '../src/game/contract.ts';
 import { TableController } from '../src/game/controller.ts';
+import { clubRack } from '../src/game/rack.ts';
 import { lagLayout, judgeLag, startLag } from '../src/game/lag.ts';
 
 initSync({
@@ -120,7 +121,7 @@ test('first contest chooses an opponent shot up front, waits for rest and racks 
     c.continueLag();
     c.continueLag();
     assert.equal(c.lag, null);
-    assert.deepEqual(c.game.balls, setup.rack);
+    assert.deepEqual(c.game.balls, clubRack(setup.rack, 22));
     assert.equal(c.game.shots, 0);
     assert.ok(c.game.breaking);
     assert.equal(c.game.turn, winner);

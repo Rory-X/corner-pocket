@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { setImmediate as flush } from 'node:timers/promises';
 import { initSync } from '../vendor/openbilliards/pool_wasm.js';
 import { createEngine } from '../src/game/physicsClient.ts';
+import { clubRack } from '../src/game/rack.ts';
 import { Duel } from '../src/game/duel.ts';
 import { chooseForMark, planShot } from '../src/game/npc.ts';
 import { TableController } from '../src/game/controller.ts';
@@ -104,7 +105,12 @@ test('weak break decision, score, concession and the next opener survive, practi
   a.c.start('duel', 'npc', 45);
   const book = blank(setup, 45, 'npc');
   const shot = { power: 0.045, tipRight: 0, tipUp: 0, yaw: 0 };
-  book.entries.push({ op: 'strike', shot, actor: 'npc', stamp: stamp(engine.play(setup.rack, shot)) });
+  book.entries.push({
+    op: 'strike',
+    shot,
+    actor: 'npc',
+    stamp: stamp(engine.play(clubRack(setup.rack, 45), shot)),
+  });
   await a.c.resume(pack(book));
   assert.equal(a.c.screen, 'choose');
   a.c.choose('opponent-break');
@@ -130,7 +136,7 @@ test('weak break decision, score, concession and the next opener survive, practi
   assert.equal(d.saves.length, 0);
 });
 test('one full rack is reconstructed from choices, placements, calls and commands, not saved positions or a stored winner', async (t) => {
-  const g = new Duel(setup.rack, 'player', 902),
+  const g = new Duel(clubRack(setup.rack, 902), 'player', 902),
     book = blank(setup, 902, 'player');
   for (let i = 0; i < 90 && !g.winner; i++) {
     if (g.pending) {

@@ -1,4 +1,5 @@
 import { Duel, type Choice, type Player } from './duel.ts';
+import { clubRack } from './rack.ts';
 import { startLag, lagTitle, lagSummary, lagLayout, type LagSession } from './lag.ts';
 import { afterShot } from './remarks.ts';
 import type { Shot, Point, Pocket, Playback, Setup, Ball } from './types.ts';
@@ -28,7 +29,7 @@ export type Entry =
   | { op: 'choose'; choice: Choice }
   | { op: 'stall'; accept: boolean };
 export type Journal = {
-  version: 1;
+  version: 1 | 2;
   rules: string;
   kernel: string;
   seed: number;
@@ -70,7 +71,7 @@ export type ReplayEngine = {
 };
 export function blank(setup: Setup, seed: number, first?: Player): Journal {
   return {
-    version: 1,
+    version: 2,
     rules,
     kernel: setup.version,
     seed,
@@ -78,6 +79,12 @@ export function blank(setup: Setup, seed: number, first?: Player): Journal {
     past: { player: 0, npc: 0 },
     entries: [],
   };
+}
+// The engine geometry is stable. Version 1 used the fixed practice numbers,
+// including when the player had only completed the lag before updating.
+export function openRack(setup: Setup, book: Journal, first: Player) {
+  const rack = book.version === 1 ? setup.rack : clubRack(setup.rack, book.seed);
+  return new Duel(rack, first, book.seed);
 }
 // Consistency checks, not a signature or anti-cheat scheme. The file contains
 // commands, never executable code, inferred fouls, UI text or trusted ball data.
@@ -133,7 +140,7 @@ export function unpack(data: string, setup: Setup): Journal {
     throw Error('无法解析对局记录');
   }
   check(log && Array.isArray(log.entries) && log.past);
-  if (log.version !== 1 || log.rules !== rules || log.kernel !== setup.version)
+  if ((log.version !== 1 && log.version !== 2) || log.rules !== rules || log.kernel !== setup.version)
     throw Error('存档使用的规则或物理版本不同');
   check(log.first === null || log.first === 'player' || log.first === 'npc');
   check(
@@ -226,7 +233,7 @@ export async function playClip(clip: Clip, engine: ReplayEngine) {
 export async function restore(data: string, setup: Setup, engine: ReplayEngine) {
   const book = unpack(data, setup);
   let lag: LagSession | null = book.first ? null : startLag(book.seed);
-  let game: Duel | null = book.first ? new Duel(setup.rack, book.first, book.seed) : null;
+  let game: Duel | null = book.first ? openRack(setup, book, book.first) : null;
   let lagBalls = lagLayout(),
     run = 0,
     lastRemark = -5;
@@ -252,7 +259,7 @@ export async function restore(data: string, setup: Setup, engine: ReplayEngine) 
       } else {
         check(entry.op === 'continue' && lag.result);
         if (lag.result.winner) {
-          game = new Duel(setup.rack, lag.result.winner, lag.seed);
+          game = openRack(setup, book, lag.result.winner);
           game.history.push(...lag.history);
           lag = null;
         } else {
