@@ -43,7 +43,27 @@ export type Clip = {
   stamp: string;
   title: string;
   mark?: Shot;
+  breaking?: boolean;
+  turns?: Float32Array;
 };
+// Preserve only final quaternion deltas for restoring the painted numbers. In
+// storage these are reconstructed from the shot, never trusted as input.
+export function lastTurns(p: Playback) {
+  const q = new Float32Array(p.ids.length * 5),
+    stride = p.ids.length * 7;
+  const last = p.frames.length - stride;
+  for (let j = 0; j < p.ids.length; j++) {
+    const id = p.ids[j],
+      drop = p.events.find((e) => (e.kind === 'down' || e.kind === 'off') && e.ball === id);
+    const end = drop
+      ? Math.max(0, Math.ceil((drop.t / p.duration) * (last / stride)) - 1) * stride
+      : last;
+    const k = end + j * 7;
+    q[j * 5] = id;
+    q.set(p.frames.subarray(k + 3, k + 7), j * 5 + 1);
+  }
+  return q;
+}
 export type ReplayEngine = {
   play: (balls: Ball[], shot: Shot) => Promise<Playback>;
   lag: (a: Shot, b: Shot) => Promise<Playback>;
@@ -297,6 +317,8 @@ export async function restore(data: string, setup: Setup, engine: ReplayEngine) 
           title: `第 ${g.shots + 1} 杆　·　${g.turn === 'player' ? '你' : '马克'}`,
         };
         const result = await playClip(clip, engine);
+        clip.breaking = g.breaking;
+        clip.turns = lastTurns(result);
         clips.push(clip);
         g.settle(result);
         run = before.player === 'player' ? Math.min(run, 0) - 1 : Math.max(run, 0) + 1;

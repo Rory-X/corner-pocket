@@ -36,6 +36,7 @@ export type Pose = {
   record?: Playback;
   elapsed?: number;
   tracking?: boolean;
+  reviewing?: boolean;
   reaction?: Reaction | null;
 };
 const Y = new T.Vector3(0, 1, 0);
@@ -146,6 +147,10 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     return { x: vec.x, y: -vec.z };
   }
   function render(p: Pose, dt: number) {
+    // Keep both the top label and the transport strip off key pocket lips.
+    const safeFrame = p.reviewing
+      ? Math.max(0.63, 1 - (canvas.clientWidth <= 645 ? 154 : 99) / Math.max(1, canvas.clientHeight))
+      : 1;
     const place = p.placing;
     const lag = p.lag;
     balls.setLag(!!lag);
@@ -228,7 +233,10 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       );
     // Overhead has its own camera. Releasing V restores the exact previous pose, not an orbit.
     if (view === 'overhead') {
-      const half = Math.max(lag ? 1.1 : p.interactive ? 1.056 : 0.95, 1.59 / camera.aspect);
+      const half = Math.max(
+        (lag ? 1.1 : p.interactive ? 1.056 : 0.95) / safeFrame,
+        1.59 / camera.aspect,
+      );
       overhead.left = -half * camera.aspect;
       overhead.right = half * camera.aspect;
       overhead.top = half;
@@ -308,7 +316,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       const lens = shotView(p.record, p.elapsed ?? 0, aim.yaw, camera.aspect, !!p.tracking);
       eye.fromArray(lens.eye);
       target.fromArray(lens.target);
-      fov = lens.fov;
+      fov = (360 / Math.PI) * Math.atan(Math.tan((lens.fov * Math.PI) / 360) / safeFrame);
     }
     if (view !== 'follow')
       fov = Math.max(

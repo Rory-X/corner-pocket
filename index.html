@@ -135,6 +135,19 @@
           <div class="scale"><div id="force"></div></div>
         </div>
       </footer>
+      <section id="reviewDeck" hidden aria-label="逐杆回放">
+        <div class="reviewTitle"><span id="clipStatus" role="status">回放</span><strong id="clipName"></strong></div>
+        <div class="reviewTools">
+          <button id="previousClip" title="上一杆 (A)" aria-label="上一杆">‹</button>
+          <button id="replayToggle" title="播放或暂停 (空格)">播放</button>
+          <button id="nextClip" title="下一杆 (D)" aria-label="下一杆">›</button>
+          <input type="range" id="scrub" aria-label="回放进度" min="0" max="1" step="0.001" value="0" />
+          <output id="clipTime" for="scrub"></output>
+          <button id="clipSpeed" title="切换速度 (T)">1×</button>
+          <button id="clipAngle" title="切换镜头 (V)">跟拍</button>
+          <button id="exitReplay" title="退出回放 (Esc)">返回球桌</button>
+        </div>
+      </section>
       <section id="veil" hidden>
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="title">
           <button id="close" aria-label="关闭">
@@ -198,6 +211,8 @@
               <dd>R · 4</dd>
               <dt>练习：自由 / 直线 / 开球</dt>
               <dd>1 / 2 / 3</dd>
+              <dt>逐杆回放 · P</dt>
+              <dd>轮到你站立时或结算后，A / D 换杆，空格暂停，← → 定位，T 变速，V 换镜头，Esc 返回</dd>
               <dt>声明 / 取消防守</dt>
               <dd>Q · 站立或瞄准时，蓄力前</dd>
               <dt>重摆自由球 · 更改指袋</dt>
@@ -279,6 +294,7 @@
             </p>
           </div>
           <p id="savedState" hidden></p>
+          <button id="watchReplay" hidden>逐杆回放　·　P</button>
           <button id="resume">返回球桌</button>
           <div id="pauseActions">
             <button id="fresh">重新挑战</button><button id="practice">返回练习台</button>

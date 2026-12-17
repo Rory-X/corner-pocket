@@ -1,3 +1,4 @@
+import { startingRotation } from './rotations.ts';
 import * as T from 'three';
 import { H, R, color, OB_POCKETS } from '../game/constants.ts';
 import type { Ball, Playback, Point, Geometry } from '../game/types.ts';
@@ -136,10 +137,18 @@ export class BallSet {
     this.items.forEach((it, id) => {
       const pos = balls.find((b) => b.id === id);
       this.position(id, pos?.x ?? 0, pos?.y ?? 0, R, !!pos);
-      if (reset)
-        it.ball.rotation.set(-0.55 - (id % 3) * 0.112, ((id % 5) - 2) * 0.297, ((id % 7) - 3) * 0.36);
+      if (reset) it.ball.quaternion.copy(startingRotation(id));
       it.base.copy(it.ball.quaternion);
       it.hideAt = Infinity;
+    });
+  }
+  capture() {
+    return this.items.map((o) => o.ball.quaternion.clone());
+  }
+  orient(q: readonly T.Quaternion[]) {
+    this.items.forEach((it, id) => {
+      it.base.copy(q[id]);
+      it.ball.quaternion.copy(q[id]);
     });
   }
   begin(p: Playback) {

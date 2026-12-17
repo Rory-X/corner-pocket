@@ -1,4 +1,4 @@
-import { blank, stamp, restore, type Journal, type Clip, type Entry } from './journal.ts';
+import { blank, stamp, lastTurns, restore, type Journal, type Clip, type Entry } from './journal.ts';
 import { afterShot, type Reaction } from './remarks.ts';
 import { lagLayout, startLag, lagTitle, lagSummary, type LagSession } from './lag.ts';
 import { chooseForMark } from './npc.ts';
@@ -85,6 +85,14 @@ export class TableController {
   get scoreText() {
     const s = this.score;
     return `第 ${s.rack} 局　·　你 ${s.player} : ${s.npc} 马克`;
+  }
+  get canReview() {
+    return (
+      !!this.clips.length &&
+      this.stroke.phase === 'walk' &&
+      !this.stroke.overhead &&
+      !['thinking', 'approach', 'lining', 'rolling', 'error'].includes(this.screen)
+    );
   }
   get canConcede() {
     return !!this.game && !this.game.winner && this.screen !== 'rolling';
@@ -391,6 +399,8 @@ export class TableController {
         stamp: digest,
         title,
         mark: this.lag?.mark,
+        breaking: this.game?.breaking ?? (this.mode === 'break' && !this.clips.length),
+        turns: this.lag ? undefined : lastTurns(record),
       };
       this.clips.push(clip);
       if (this.lag) this.checkpoint({ op: 'lag', shot, stamp: digest });

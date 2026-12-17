@@ -1183,3 +1183,47 @@ h2 {
   margin: 16px 0 -6px;
   line-height: 1.5;
 }
+
+#game[data-replay] > :not(#table,#reviewDeck,#loading,.vignette) {visibility:hidden;}
+#reviewDeck {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:space-between;
+  padding:clamp(12px,2.3vh,28px) 3vw clamp(8px,1.65vh,16px);
+}
+.reviewTitle,.reviewTools {
+  display:flex;
+  align-items:center;
+  gap:13px;
+  font-size:13px;
+  background:linear-gradient(140deg,#142322ed,#151511e6);
+  border:1px solid #eed7ad43;
+  box-shadow:0 3px 15px #0602015c;
+  border-radius:8px;
+  padding:8px 16px;
+}
+.reviewTitle span {color:var(--gold);letter-spacing:.075em;}
+.reviewTitle strong {font-weight:500;border-left:1px solid #ead6b85c;padding-left:13px;}
+.reviewTools {pointer-events:auto;gap:5px;padding:6px;width:min(94vw,826px);}
+.reviewTools button,#watchReplay {
+  color:#f7e3c7;
+  padding:7px 11px;
+  white-space:nowrap;
+  border-radius:5px;
+  background:#e2d2a812;
+  border:1px solid #e5c79229;
+  font-size:13px;
+}
+.reviewTools button:disabled {opacity:.34;cursor:default;}
+.reviewTools button:not(:disabled):hover,#watchReplay:hover {background:#e5c79236;}
+.reviewTools #exitReplay {background:var(--gold);color:#301f0e;font-weight:600;}
+#scrub {accent-color:var(--gold);cursor:pointer;flex:1;min-width:52px;margin:0 9px;}
+#clipTime {font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap;color:#ddcfb4;margin-right:9px;}
+#clipSpeed {min-width:53px;}
+#watchReplay {margin-top:16px;width:100%;padding-block:10px;}
+#watchReplay:not([hidden]) + #resume {margin-top:9px;}
+@media (max-width:645px){.reviewTools{flex-wrap:wrap;justify-content:center;}#scrub{order:-1;flex-basis:85%;}#clipTime{display:none;}}

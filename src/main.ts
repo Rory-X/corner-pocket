@@ -1,3 +1,6 @@
+import { reviewDesk } from './review.ts';
+import { breakCluster } from './game/replay.ts';
+import { rotations } from './render/rotations.ts';
 import { savedTable, unpack } from './game/journal.ts';
 import { script, type Reaction } from './game/remarks.ts';
 import { CameraMode } from './render/camera.ts';
@@ -89,7 +92,7 @@ async function boot() {
     viewKey = '';
   let pick: Point = { x: 0, y: -0.824 };
   const locked = () => document.pointerLockElement === canvas;
-  const inactive = () => paused || confirming || document.hidden;
+  const inactive = (): boolean => paused || confirming || document.hidden || review.active;
   const unlock = () => {
     wantedLock = false;
     if (locked()) document.exitPointerLock();
@@ -119,6 +122,29 @@ async function boot() {
     unlock,
   });
   const session = match.stroke;
+  const review = reviewDesk(
+    stage,
+    match,
+    {
+      lag: (shot, mark) => worker.request('lag', { shot, mark }),
+      play: (balls, shot) => worker.request('play', { balls, shot }),
+    },
+    audio,
+    () => {
+      backToPlay();
+      previous = performance.now();
+    },
+  );
+  function replay() {
+    if (!match.canReview || confirming || review.active) return;
+    clearInput();
+    layoutMenu(false);
+    unlock();
+    paused = false;
+    $('veil').hidden = true;
+    review.start(cameras.enabled);
+  }
+  $('watchReplay').onclick = replay;
   const layoutBtns = document.querySelectorAll<HTMLButtonElement>('[data-layout]');
   function layoutMenu(open: boolean) {
     $('layouts').hidden = !open;
@@ -212,6 +238,8 @@ async function boot() {
       try {
         if (!(await match.resume(data))) throw Error('已切换球桌');
         loadingSave = offeringSave = false;
+        if (match.game && !match.game.breaking)
+          stage.balls.orient(rotations(match.clips, match.clips.length));
         displayMode('duel');
         backToPlay();
         if (match.game && !match.game.winner && !match.game.pending && !match.game.stall.offer) {
@@ -302,6 +330,7 @@ async function boot() {
     $('instructions').hidden = !help;
     $('houseRules').hidden = !help;
     $('pauseActions').hidden = radio || match.mode !== 'duel';
+    $('watchReplay').hidden = !match.canReview || radio || help;
     $('concede').hidden = !match.canConcede || help;
     $('matchScore').hidden = !match.game || radio || help;
     $('matchScore').textContent = match.scoreText;
@@ -494,6 +523,11 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Tab' && !inactive()) e.preventDefault();
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    if (review.active) {
+      if (e.code === 'KeyM') toggleSound();
+      else review.key(e);
+      return;
+    }
     if (offeringSave) {
       if (e.code === 'Escape' && !loadingSave) reset('drill');
       return;
@@ -505,6 +539,11 @@ async function boot() {
       return;
     }
     if (confirming) return;
+    if (e.code === 'KeyP' && match.canReview) {
+      e.preventDefault();
+      replay();
+      return;
+    }
     if (e.code === 'KeyM') {
       toggleSound();
       return;
@@ -663,11 +702,13 @@ async function boot() {
   window.addEventListener('pageshow', () => audio.setFocus(!document.hidden && document.hasFocus()));
   window.addEventListener('blur', () => {
     audio.setFocus(false);
+    review.pause();
     clearInput();
     if ((session.phase !== 'walk' || match.screen !== 'player') && !inactive()) dialog(true);
   });
   document.addEventListener('visibilitychange', () => {
     audio.setFocus(!document.hidden && document.hasFocus());
+    if (document.hidden) review.pause();
     clearInput();
     previous = performance.now();
   });
@@ -834,6 +875,11 @@ async function boot() {
   function frame(now: number) {
     const dt = Math.max(0, Math.min(0.25, (now - previous) * 0.001));
     previous = now;
+    if (review.active) {
+      if (!document.hidden) review.frame(dt);
+      requestAnimationFrame(frame);
+      return;
+    }
     if (inactive()) {
       requestAnimationFrame(frame);
       return;
@@ -868,14 +914,11 @@ async function boot() {
       const origin = record.events[session.cursor]?.t ?? 0;
       while (session.cursor < record.events.length && record.events[session.cursor].t <= t) {
         const e = record.events[session.cursor++];
-        const cluster =
-          session.layout === 'break' &&
-          (match.game?.breaking ?? true) &&
-          e.kind === 'hit' &&
-          (e.a === 0 || e.b === 0) &&
-          record.ids.length === 16 &&
-          record.events[session.cursor + 2]?.t - e.t < 0.004 &&
-          (session.cursor === 1 || record.events[session.cursor - 2].t < e.t - 0.015);
+        const cluster = breakCluster(
+          record,
+          session.cursor - 1,
+          match.game?.breaking ?? (match.mode === 'break' && match.clips.length === 1),
+        );
         audio.impact(e, Math.min(0.045, e.t - origin), cluster);
       }
       const rolling = stage.balls.sample(record, session.time);
