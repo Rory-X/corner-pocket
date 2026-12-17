@@ -1,15 +1,19 @@
-import { HouseMix, rollingMix } from './mix.ts';
+import type { Line } from './remarks.ts';
+import { HouseMix, rollingMix, type Bus } from './mix.ts';
 import type { MusicScene } from './jukebox.ts';
 import { createRadio } from './radio.ts';
 import type { Fact } from './types.ts';
 
 // These WAV one-shots are edited recordings, not synth patches. Load the bytes early,
 // including when the offline build supplies a data: URL. Do not unlock audio until input.
-const takes = import.meta.glob<string>(['../sounds/*.wav', '../foley/*.wav', '../foley/*.mp3'], {
-  eager: true,
-  query: '?url',
-  import: 'default',
-});
+const takes = import.meta.glob<string>(
+  ['../sounds/*.wav', '../foley/*.wav', '../foley/*.mp3', '../voice/*.mp3'],
+  {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  },
+);
 const bank = Object.entries(takes).map(([file, url]) => ({
   name: file.split('/').at(-1)!.slice(0, -4),
   data: fetch(url)
@@ -26,7 +30,8 @@ export class PoolAudio {
   readonly house: HouseMix;
   private focus = true;
   private bed?: { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode };
-  private rooms?: { room: GainNode; effects: GainNode };
+  private rooms?: Record<Bus, GainNode>;
+  private speaking?: AudioBufferSourceNode;
   private samples = new Map<string, AudioBuffer>();
   private voices = new Set<AudioBufferSourceNode>();
   private variation = 0;
@@ -133,12 +138,13 @@ export class PoolAudio {
   movement(dt: number, player: boolean, mark: boolean) {
     if (!this.context || this.muted || !this.focus) return;
     this.house.tick(dt, player, mark, (name, level, pan, rate) =>
-      this.play(name, level, pan, rate, 0, true),
+      this.play(name, level, pan, rate, 0, 'room'),
     );
   }
   stop() {
     for (const v of this.voices) v.stop();
     this.voices.clear();
+    this.speaking = undefined;
     this.house.stop();
     this.rolling(0);
   }
@@ -150,10 +156,25 @@ export class PoolAudio {
     this.bed.source.playbackRate.setTargetAtTime(mix.rate, t, 0.095);
     this.bed.pan.pan.setTargetAtTime(mix.pan, t, 0.124);
   }
-  private play(name: string, level: number, pan: number, rate: number, delay = 0, room = false) {
+  speak(line: Line) {
+    this.hush();
+    this.speaking = this.play('mark-' + line, 0.84, 0.18, 0.983, 0.045, 'voice');
+  }
+  hush() {
+    this.speaking?.stop();
+    this.speaking = undefined;
+  }
+  private play(name: string, level: number, pan: number, rate: number, delay = 0, bus: Bus = 'effects') {
     const a = this.context,
       sample = this.samples.get(name);
-    if (!a || !sample || !this.rooms || !this.focus || this.muted || this.voices.size >= (room ? 4 : 18))
+    if (
+      !a ||
+      !sample ||
+      !this.rooms ||
+      !this.focus ||
+      this.muted ||
+      this.voices.size >= (bus === 'room' ? 4 : 18)
+    )
       return;
     const v = a.createBufferSource();
     v.buffer = sample;
@@ -162,17 +183,17 @@ export class PoolAudio {
     gain.gain.value = level;
     const stereo = a.createStereoPanner();
     stereo.pan.value = Math.max(-0.84, Math.min(0.84, pan));
-    v.connect(gain)
-      .connect(stereo)
-      .connect(room ? this.rooms.room : this.rooms.effects);
+    v.connect(gain).connect(stereo).connect(this.rooms[bus]);
     this.voices.add(v);
     v.onended = () => {
+      if (this.speaking === v) this.speaking = undefined;
       this.voices.delete(v);
       v.disconnect();
       gain.disconnect();
       stereo.disconnect();
     };
     v.start(a.currentTime + delay);
+    return v;
   }
   strike(power: number, pan = 0, otherPower?: number) {
     this.lastHit = this.lastRail = -1;

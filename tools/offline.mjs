@@ -58,6 +58,12 @@ for (const actor of ['mark', 'player', 'host', 'regular', 'visitor']) {
   const data = await readFile(`src/characters/${actor}.glb`, 'base64');
   assert.ok(js.includes('data:model/gltf-binary;base64,' + data), `Missing ${actor} rig`);
 }
+const voice = (await readdir('src/voice')).filter((n) => n.endsWith('.mp3'));
+assert.ok(voice.length >= 16);
+for (const name of voice) {
+  const data = await readFile('src/voice/' + name, 'base64');
+  assert.ok(js.includes('data:audio/mpeg;base64,' + data), `Missing dialogue: ${name}`);
+}
 const icon = await readFile('public/eight.svg', 'base64');
 const licenses = [];
 for (const file of (await readdir('public/licenses')).sort())

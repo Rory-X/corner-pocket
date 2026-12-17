@@ -1135,3 +1135,27 @@ h2 {
   margin-right:4px;
 }
 #game[data-state='follow'] footer { bottom:2.4vh; }
+
+#quip {
+  position: absolute;
+  left: var(--edge);
+  bottom: calc(5vh + 58px);
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  pointer-events: none;
+  padding: 4px 15px 6px;
+  color: #fff8e6;
+  background: linear-gradient(90deg, #11120fe8, #11120f94);
+  border-left: 2px solid #efbd71a1;
+  border-radius: 0 6px 6px 0;
+  font-size: 15px;
+  text-shadow: 0 2px 8px #070503;
+}
+#quip .actorName {font-size: 27px;}
+#game[data-state='approach'] #quip {left: auto;right:var(--edge);bottom:4.2vh;}
+#game:is([data-state='end'],[data-state='place'],[data-state='call']) #quip {
+  bottom: auto;
+  top: 24%;
+}
+#game:has(#veil:not([hidden])) #quip {visibility:hidden;}

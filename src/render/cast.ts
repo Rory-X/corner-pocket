@@ -1,3 +1,4 @@
+import type { Reaction } from '../game/remarks.ts';
 import * as T from 'three';
 import playerUrl from '../characters/player.glb?url';
 import markUrl from '../characters/mark.glb?url';
@@ -176,9 +177,16 @@ export function dressed(
   );
   const watch = cyl(wrist, f.bronze, -0.029, 0.009, -0.008, 0.014, 0.007);
   watch.rotation.z = 1.27;
-  function animate(time: number, dt: number, walking: boolean, shot?: Support, glance = 0) {
+  function animate(
+    time: number,
+    dt: number,
+    walking: boolean,
+    shot?: Support,
+    glance = 0,
+    reaction?: Reaction | null,
+  ) {
     if (!root.visible) return;
-    const grip = rig.pose(time, dt, walking, shot, glance);
+    const grip = rig.pose(time, dt, walking, shot, glance, undefined, reaction);
     stick.visible = !shot;
     shade.visible = !shot;
     if (!shot) {

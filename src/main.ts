@@ -1,3 +1,4 @@
+import { script, type Reaction } from './game/remarks.ts';
 import { CameraMode } from './render/camera.ts';
 import { tipLabel, nudge } from './game/aim.ts';
 import { charge } from './game/contract.ts';
@@ -266,7 +267,7 @@ async function boot() {
     renderMusic();
   }
   const music = audio.music;
-  for (const bus of ['room', 'effects'] as const) {
+  for (const bus of ['room', 'effects', 'voice'] as const) {
     const control = $<HTMLInputElement>(bus + 'Volume');
     const show = () => {
       control.value = String(audio.house.levels[bus]);
@@ -578,7 +579,7 @@ async function boot() {
           ? '绕台就位　·　空格跳过'
           : g?.called
             ? `黑八 · ${POCKET_NAMES[g.called]}`
-            : match.remark || '准备击球';
+            : '准备击球';
     $('ruling').hidden = true;
     const actions = $('actions');
     actions.replaceChildren();
@@ -649,7 +650,17 @@ async function boot() {
       if (g.hand) bar.append(button('B 重新摆球', () => match.reconsider('place')));
     }
   }
+  let lastReaction: Reaction | null = null;
   function hud(now: number) {
+    const reaction = match.reaction;
+    if (lastReaction !== reaction) {
+      lastReaction = reaction;
+      $('quip').hidden = !reaction;
+      if (reaction) {
+        $('quipText').textContent = script[reaction.line][0];
+        audio.speak(reaction.line);
+      } else audio.hush();
+    }
     const state = match.userInput
       ? session.view
       : match.watching
@@ -752,6 +763,7 @@ async function boot() {
     const markWalking = stage.render(
       {
         view,
+        reaction: match.reaction,
         record: playing ?? undefined,
         elapsed: session.time,
         tracking: trackingShot,

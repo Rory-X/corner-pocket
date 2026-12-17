@@ -1,3 +1,4 @@
+import type { Reaction } from '../game/remarks.ts';
 import { director } from './camera.ts';
 import { company } from './company.ts';
 import { makeWalker } from './navigation.ts';
@@ -35,6 +36,7 @@ export type Pose = {
   record?: Playback;
   elapsed?: number;
   tracking?: boolean;
+  reaction?: Reaction | null;
 };
 const Y = new T.Vector3(0, 1, 0);
 export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast: Cast) {
@@ -215,7 +217,15 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       guest.root.position.set(white.x, 0, -white.y);
       guest.root.rotation.y = -aim.yaw;
       guest.animate(time, dt, false, cue.support(p.npcTime ?? 0, plan.edge));
-    } else guest.animate(time, dt, !lag && spectator.walking, undefined, lag ? 0 : spectator.glance);
+    } else
+      guest.animate(
+        time,
+        dt,
+        !lag && spectator.walking,
+        undefined,
+        lag ? 0 : spectator.glance,
+        p.reaction,
+      );
     // Overhead has its own camera. Releasing V restores the exact previous pose, not an orbit.
     if (view === 'overhead') {
       const half = Math.max(lag ? 1.1 : p.interactive ? 1.056 : 0.95, 1.59 / camera.aspect);

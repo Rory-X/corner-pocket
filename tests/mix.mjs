@@ -42,7 +42,7 @@ test('mixer: effects independent of environment; volume restored and softened be
   mix.setScene('room');
   assert.equal(room.gain.value, 1);
   assert.equal(effects.gain.value, 0);
-  assert.deepEqual(new HouseMix(storage).levels, { effects: 0, room: 100 });
+  assert.deepEqual(new HouseMix(storage).levels, { effects: 0, room: 100, voice: 67 });
   mix.setVolume('room', 0);
   assert.equal(room.gain.value, 0);
 });
@@ -55,17 +55,17 @@ test('mixer: malformed storage, private mode, NaN and out of range levels are sa
       throw new Error('denied');
     },
   });
-  assert.deepEqual(m.levels, { effects: 90, room: 28 });
+  assert.deepEqual(m.levels, { effects: 90, room: 28, voice: 67 });
   m.setVolume('room', 124);
   m.setVolume('effects', NaN);
-  assert.deepEqual(m.levels, { effects: 90, room: 100 });
+  assert.deepEqual(m.levels, { effects: 90, room: 100, voice: 67 });
   assert.deepEqual(
     new HouseMix({
       getItem() {
         throw Error('denied');
       },
     }).levels,
-    { effects: 90, room: 28 },
+    { effects: 90, room: 28, voice: 67 },
   );
 });
 test('wood footsteps use the moving actor and stride phase rather than refresh rate; no backlog', () => {

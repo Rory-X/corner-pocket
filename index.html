@@ -85,6 +85,7 @@
         <p id="lagHint"></p>
       </aside>
       <div id="duelInfo" hidden><span class="actorName">Mark</span><span id="actorLine"></span></div>
+      <aside id="quip" hidden><span class="actorName">Mark</span><span id="quipText"></span></aside>
       <div id="actions" hidden></div>
       <section id="ruling" role="dialog" aria-labelledby="rulingTitle" hidden>
         <small id="rulingTag"></small>
@@ -169,6 +170,7 @@
             ></label>
             <label class="musicRange" for="effectsVolume">球桌音效<input type="range" id="effectsVolume" min="0" max="100" step="1" /><output id="effectsLevel" for="effectsVolume"></output></label>
             <label class="musicRange" for="roomVolume">球馆环境<input type="range" id="roomVolume" min="0" max="100" step="1" /><output id="roomLevel" for="roomVolume"></output></label>
+            <label class="musicRange" for="voiceVolume">马克语音<input type="range" id="voiceVolume" min="0" max="100" step="1" /><output id="voiceLevel" for="voiceVolume"></output></label>
           </section>
           <label id="cameraOption" hidden><span>击球后自动跟拍</span><input type="checkbox" id="autoCamera" /></label>
           <div id="instructions">
@@ -256,6 +258,7 @@
               </p>
               <p>滚动：<a href="https://freesound.org/people/Bunyi/sounds/45804/" target="_blank" rel="noopener noreferrer">ae.Billiard Ball Rolling.aif · Bunyi</a>（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>）。截取两次碰撞之间的片段，滤波、转单声道、交叉淡化并根据球速变调。</p>
               <p>背景人声：wjb_88；木地板脚步：Svyato；杯具：Nightflame（CC0）。以上音效来自 Freesound，已裁剪、滤波并调整音量。</p>
+              <p>马克的英文短句为原创对白，使用 Piper 和 Norman 模型离线合成，配中文字幕。可在音符菜单单独关闭语音。</p>
               <p>角色：基于 MakeHuman 社区 CC0 素材调整体型、服装、贴图和骨骼；球馆印花、配件及击球动作为本项目制作。</p>
             </details>
           </div>

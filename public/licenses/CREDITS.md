@@ -1,4 +1,4 @@
-# Corner Pocket 0.4 · Runtime credits
+# Corner Pocket 0.7 · Runtime credits
 
 The cue, furniture, hall, table, pocket collars, balls, guides, hats, eyewear,
 watch and simplified fallback characters are built in src/render/. Labels,
@@ -102,6 +102,20 @@ https://creativecommons.org/publicdomain/zero/1.0/
 * glass1–2.wav — “Glass Clink” by Nightflame, Freesound.
   https://freesound.org/people/Nightflame/sounds/397597/
   Two 500 ms excerpts of a glass being set down.
+
+## Mark · English dialogue with Chinese subtitles
+
+The 16 original lines in src/voice/ are synthetic. Made offline with Piper 1.4.2
+and the Norman voice published by Bryce Beattie (author's model release: CC0).
+The voice is not taken from another game. No model, synthesizer code or service is
+part of the application; playback uses the same Web Audio graph as the game.
+Trimmed, filtered, compressed and loudness-normalized; mono 24 kHz 64 kb/s MP3.
+
+* https://brycebeattie.com/files/tts/
+* https://sfo3.digitaloceanspaces.com/bkmdls/norman.onnx
+  SHA256 b9739443232a80a59c7d18810dd856899bf16a7964725f5ab81ea49b1351cb71
+* https://sfo3.digitaloceanspaces.com/bkmdls/norman.onnx.json
+  SHA256 cbb2cac181ae3a1fd09f7a8835b57c545f79df06a3db6212bd643202085afe5c
 
 ## Three surface textures (diffuse, JPG, 1K)
 

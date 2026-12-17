@@ -1,3 +1,4 @@
+import { afterShot, type Reaction } from './remarks.ts';
 import { lagLayout, startLag, lagTitle, lagSummary, type LagSession } from './lag.ts';
 import { chooseForMark } from './npc.ts';
 import { Duel, type Player, type Plan, type Choice, type Turn } from './duel.ts';
@@ -42,7 +43,7 @@ export class TableController {
   private waiting = false;
   private walkSeconds = 0;
   error = '';
-  remark = '';
+  reaction: Reaction | null = null;
   private run = 0;
   private lastRemark = -5;
   private activeShot: Shot | null = null;
@@ -115,7 +116,7 @@ export class TableController {
     this.error = '';
     this.activeShot = null;
     const game = this.game;
-    this.remark = '';
+    this.reaction = null;
     this.driver.unlock();
     if ((game || this.lag) && reset) this.stroke.reset('break');
     if (this.lag && !this.lag.result) {
@@ -215,22 +216,6 @@ export class TableController {
       this.submit(this.stroke.computerStroke(shot));
     }
   }
-  // A rare table-side line, separate from the official log and the planner's RNG.
-  private comment(g: Duel) {
-    if (g.shots - this.lastRemark < 5 || g.breaking || g.called || g.pending) return '';
-    const roll = (Math.imul(g.snapshot.seed ^ 0x45d9f3b, 0x9e3779b1) >>> 0) / 4294967296;
-    if (roll > 0.39) return '';
-    const lines = g.hand
-      ? ['这份大礼，我收下了。', '那我可就不客气了。']
-      : this.run >= 2
-        ? ['要不要先去续杯？', '手感来了，再来一杆。']
-        : this.run <= -2
-          ? ['刚才那几杆，漂亮。', '总算轮到我了。']
-          : [];
-    if (!lines.length) return '';
-    this.lastRemark = g.shots;
-    return `“${lines[Number(roll > 0.195)]}”`;
-  }
   skipApproach() {
     if (this.screen !== 'approach' || !this.plan) return;
     this.elapsed = 0;
@@ -264,7 +249,6 @@ export class TableController {
         this.driver.rest(g.balls, false);
         this.elapsed = 0;
         this.plan = plan;
-        this.remark = this.comment(g);
         this.walkSeconds = this.driver.approach?.(this.stroke.white, plan.shot.yaw) ?? 0;
         this.screen = 'approach';
         if (!(this.walkSeconds > 0)) this.skipApproach();
@@ -275,6 +259,11 @@ export class TableController {
   }
   tick(now: number, dt: number) {
     this.elapsed += dt;
+    if (this.reaction) {
+      this.reaction.time += dt;
+      if (this.reaction.time > 2.55 || this.stroke.phase !== 'walk' || this.stroke.overhead)
+        this.reaction = null;
+    }
     if (this.screen === 'thinking' && !this.waiting) {
       // Use most of the old thinking beat for the approach instead of forcing
       // the player to wait twice. Keep the pause for choices and respots.
@@ -302,11 +291,19 @@ export class TableController {
         this.route();
         return;
       }
+      const before = this.game?.snapshot;
       const shooter = this.game?.turn;
       const text = this.game ? this.game.settle(record) : s.finish();
       if (shooter)
         this.run = shooter === 'player' ? Math.min(this.run, 0) - 1 : Math.max(this.run, 0) + 1;
       this.route();
+      if (before && this.game) {
+        const line = afterShot(before, this.game, record, this.run, this.lastRemark);
+        if (line) {
+          this.lastRemark = this.game.shots;
+          this.reaction = { line, time: 0 };
+        }
+      }
       if (text) this.driver.notice(text, this.game ? 3650 : 2900);
     } catch (e) {
       this.fail(e);

@@ -1,8 +1,8 @@
 import type { MusicScene } from './jukebox.ts';
 
 const key = 'corner-pocket.mixer.v1';
-export type Bus = 'room' | 'effects';
-const defaults = { room: 28, effects: 90 };
+export type Bus = 'room' | 'effects' | 'voice';
+const defaults = { room: 28, effects: 90, voice: 67 };
 const duck = { room: 1, sighting: 0.49, impact: 0.16, rolling: 0.4 };
 type StoragePort = Pick<Storage, 'getItem' | 'setItem'>;
 export type Play = (name: string, level: number, pan: number, rate: number) => void;
@@ -22,7 +22,7 @@ export class HouseMix {
     this.store = store;
     try {
       const value = JSON.parse(store?.getItem(key) ?? 'null');
-      for (const bus of ['room', 'effects'] as const)
+      for (const bus of ['room', 'effects', 'voice'] as const)
         if (Number.isInteger(value?.[bus]) && value[bus] >= 0 && value[bus] <= 100)
           this.levels[bus] = value[bus];
     } catch {
@@ -31,13 +31,14 @@ export class HouseMix {
   }
   bind(a: AudioContext, master: GainNode) {
     if (this.buses) return this.buses;
-    this.buses = { room: a.createGain(), effects: a.createGain() };
+    this.buses = { room: a.createGain(), effects: a.createGain(), voice: a.createGain() };
     for (const bus of Object.values(this.buses)) {
       bus.gain.value = 0;
       bus.connect(master);
     }
     this.mix('room', 0.26);
     this.mix('effects', 0.012);
+    this.mix('voice', 0.012);
     return this.buses;
   }
   setVolume(bus: Bus, value: number) {
@@ -61,7 +62,9 @@ export class HouseMix {
     const gain =
       bus === 'room'
         ? (this.levels.room / 100) * duck[this.scene]
-        : this.levels.effects / defaults.effects;
+        : bus === 'voice'
+          ? this.levels.voice / 100
+          : this.levels.effects / defaults.effects;
     node.gain.setTargetAtTime(gain, node.context.currentTime, seconds);
   }
   stop() {

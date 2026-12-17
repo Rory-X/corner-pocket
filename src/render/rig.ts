@@ -1,3 +1,4 @@
+import { gesture, type Reaction } from '../game/remarks.ts';
 import * as T from 'three';
 
 const { sin, cos } = Math;
@@ -124,7 +125,9 @@ export function createRig(model: T.Object3D) {
     shot?: Support,
     glance = 0,
     background?: ExtraPose,
+    reaction?: Reaction | null,
   ) {
+    const action = reaction && !background && !shot ? gesture(reaction) : null;
     const lean = shot ? T.MathUtils.smoothstep(shot.time, 0, 0.54) : 0;
     const lift = shot ? Math.min(0.38, shot.elevation * 0.79) : 0;
     const depth = shot ? stanceBack(shot.depth) : 0;
@@ -154,7 +157,11 @@ export function createRig(model: T.Object3D) {
         ? angles(background.face, background.glance, 0.019 * sin(time * 0.81))
         : shot
           ? angles(-0.253 - lean * 0.206 + lift * 0.31, -0.093, 0.038)
-          : angles(-0.22 + sin(time * 0.98) * 0.025, glance + 0.094 * sin(0.61 * time), 0.012),
+          : angles(
+              -0.22 + sin(time * 0.98) * 0.025 + (action?.tilt ?? 0),
+              glance + 0.094 * sin(0.61 * time) + (action?.turn ?? 0),
+              0.012,
+            ),
     );
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 'l' : 'r',
@@ -192,6 +199,7 @@ export function createRig(model: T.Object3D) {
               joint.y - (i ? 0.425 : 0.492),
               joint.z - (i ? 0.226 : 0.064) + 0.161 * stride,
             );
+      if (action && i === 0) target.lerp(v(-0.451, joint.y - 0.047, joint.z - 0.312), action.lift);
       const pole = shot ? (grip ? v(0.21, 1, 0.75) : v(-1, 0.3, 0.195)) : v(sign * 0.36, -0.37, 1);
       const across = bridge ? v(1, 0, 0.31) : grip ? v(0, 0, -1) : i ? v(0, 1, -0.06) : v(0, 0.65, -1);
       const forward = bridge
@@ -201,6 +209,7 @@ export function createRig(model: T.Object3D) {
           : i
             ? v(0.12, -0.27, -1)
             : v(sign * 0.04, -1, -0.52);
+      if (action && i === 0) forward.lerp(v(-0.4, 0.21, -0.94), action.lift);
       const hand = frame(across, forward).multiply(hands[i].base);
       const wrist = limb(['upperarm_' + side, 'lowerarm_' + side, 'hand_' + side], target, pole, hand);
       if (i === 1) carry.copy(wrist).add(v(-0.016, -0.025, -0.106));
