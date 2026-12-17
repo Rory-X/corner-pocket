@@ -1,5 +1,4 @@
 import { dressed, type Cast } from './cast.ts';
-import { stanceDepth } from './stance.ts';
 import type { LagResult } from '../game/lag.ts';
 import * as T from 'three';
 import { H, R } from '../game/constants.ts';
@@ -24,6 +23,7 @@ export type Pose = {
   elevation: number;
   draw: number;
   showGuide: boolean;
+  approaching: boolean;
   npcTime?: number;
   lag?: { mark: Aim; draw: number; result: LagResult | null };
   placing?: { point: Point; ok: boolean; head: boolean };
@@ -72,8 +72,8 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     0.0045,
   );
   const balls = new BallSet(scene, geometry),
-    cue = makeCue(scene, f, cast.player?.bridge, cast.mark ? undefined : cast.fallback?.makeShooter),
-    secondCue = makeCue(scene, f, cast.mark?.bridge),
+    playerCue = makeCue(scene, f, cast.player?.bridge),
+    markCue = makeCue(scene, f, cast.mark?.bridge, cast.mark ? undefined : cast.fallback?.makeShooter),
     guide = makeGuide(scene);
   const midline = flat(
     scene,
@@ -101,6 +101,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     offset = new T.Vector3();
   let last: View = 'walk',
     time = 0,
+    approach = 0,
     initial = true;
   function resize() {
     const w = Math.max(1, canvas.clientWidth),
@@ -175,16 +176,27 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     guest.root.rotation.y = lag ? 0.09 : 2.48;
     player.animate(time, dt, p.walking);
 
-    cue.rig.visible = view === 'aim' || view === 'charging' || view === 'opponent';
-    guide.root.visible = (view === 'aim' || view === 'charging') && p.showGuide;
-    secondCue.rig.visible = !!lag && cue.rig.visible;
-    if (lag && secondCue.rig.visible) secondCue.pose(p.balls[1], p.balls, lag.mark, 0.047, lag.draw);
-    const extended = cue.rig.visible && cue.pose(white, p.balls, aim, p.elevation, p.draw, p.npcTime);
-    if (cast.mark && view === 'opponent' && !extended) {
+    const watching = view === 'opponent';
+    const sighting = view === 'aim' || view === 'charging';
+    playerCue.rig.visible = sighting;
+    guide.root.visible = sighting && p.showGuide;
+    markCue.rig.visible = watching || (!!lag && sighting);
+    if (lag && sighting) markCue.pose(p.balls[1], p.balls, lag.mark, 0.047, lag.draw);
+    if (last === 'walk' && view === 'aim' && !lag) approach = 0.18;
+    if (!p.approaching || lag) approach = 0;
+    const settle = watching
+      ? 1 - T.MathUtils.smoothstep(p.npcTime ?? 0, 0, 0.38)
+      : T.MathUtils.smoothstep(approach, 0, 0.18);
+    approach = Math.max(0, approach - dt);
+    const cue = watching ? markCue : playerCue;
+    const plan = cue.rig.visible
+      ? cue.pose(white, p.balls, aim, p.elevation, p.draw, p.npcTime, settle)
+      : null;
+    if (cast.mark && watching && plan && !plan.closeUp) {
       guest.root.visible = true;
       guest.root.position.set(white.x, 0, -white.y);
       guest.root.rotation.y = -aim.yaw;
-      guest.animate(time, dt, false, cue.support(p.npcTime ?? 0, p.draw, stanceDepth(white, aim.yaw)));
+      guest.animate(time, dt, false, cue.support(p.npcTime ?? 0, plan.edge));
     } else guest.animate(time, dt, false);
     // Overhead has its own camera. Releasing V restores the exact previous pose, not an orbit.
     if (view === 'overhead') {
@@ -219,22 +231,28 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       const yaw = -aim.yaw;
       const u = T.MathUtils.smoothstep(p.npcTime ?? 0, 0, 2.15);
       offset.set(white.x, H, -white.y);
-      if (extended) {
-        // Long shot: show the fixed brass rest and the sliding shaft together.
+      if (plan?.closeUp && !plan.rest) {
+        // A low side view at the rail would expose the end of the camera-only
+        // sleeve. Look down on the bridge and ball, not up along the forearm.
+        eye.set(0.366 - u * 0.034, 0.385 - u * 0.042, -0.04 + u * 0.019);
+        target.set(-0.011, 0.061 + 0.071 * Math.sin(p.elevation), Math.min(0.17, 0.59 * plan.z));
+      } else if (plan?.rest) {
+        // Keep the mechanical rest and tip together in frame.
         eye.set(0.621 - u * 0.073, 0.295 - u * 0.045, -0.193 + u * 0.062);
-        target.set(0, 0.037 + 0.15 * Math.sin(p.elevation), 0.133);
+        target.set(0, 0.037 + 0.15 * Math.sin(p.elevation), Math.min(0.215, plan.z * 0.55));
       } else {
         eye.set(1.56 - u * 0.139, 0.676 - u * 0.13, -0.348 + u * 0.073);
         target.set(-0.038, 0.183 + 0.23 * Math.sin(p.elevation), 0.461);
       }
       eye.applyAxisAngle(Y, yaw).add(offset);
       target.applyAxisAngle(Y, yaw).add(offset);
-      fov = 41;
+      fov = plan?.closeUp && !plan.rest ? 35 : 41;
     } else if (view === 'aim' || view === 'charging') {
       const s = Math.sin(aim.yaw),
         c = Math.cos(aim.yaw);
       const lift = Math.max(0.246, 0.133 + 0.54 * Math.tan(Math.min(0.9, p.elevation)));
-      eye.set(white.x - s * 0.59, H + lift, -white.y + c * 0.59);
+      const distance = plan?.rest ? 0.655 : 0.59;
+      eye.set(white.x - s * distance, H + lift, -white.y + c * distance);
       target.set(white.x + s * 0.327, H + 0.041 - lift * 0.053, -white.y - c * 0.327);
       fov = 43;
     } else {

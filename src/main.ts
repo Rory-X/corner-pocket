@@ -1,3 +1,4 @@
+import { followThrough } from './render/stroke.ts';
 import { loadPlayers } from './render/cast.ts';
 import './style.css';
 import { LAYOUT_NAMES, OB_POCKETS, POCKET_NAMES } from './game/constants.ts';
@@ -644,7 +645,11 @@ async function boot() {
       match.finish();
     }
     const interactive = match.screen === 'place' || match.screen === 'call';
-    const opponent = match.watching || !!(impact && match.plan);
+    const follow =
+      record && session.phase === 'follow'
+        ? followThrough(record, session.aim, session.power, session.time)
+        : null;
+    const opponent = match.watching || !!((impact || follow !== null) && match.plan);
     const view: View =
       match.lag && (match.lag.result || (session.phase === 'follow' && !impact))
         ? 'overhead'
@@ -657,7 +662,7 @@ async function boot() {
                 match.screen === 'choose' ||
                 match.screen === 'error'
               ? 'follow'
-              : impact
+              : impact || follow !== null
                 ? 'aim'
                 : session.view;
     const hand = match.game?.hand;
@@ -674,8 +679,9 @@ async function boot() {
         walking,
         white: session.balls.find((b) => !b.id) ?? { id: 0, x: 0, y: 0 },
         aim: match.plan?.shot ?? session.aim,
-        elevation: match.plan?.elevation ?? session.preview?.elevation ?? 0.05,
-        draw: opponent ? match.npcDraw : session.draw,
+        elevation: match.plan?.elevation ?? session.elevation,
+        draw: follow ?? (opponent ? match.npcDraw : session.draw),
+        approaching: session.phase === 'aim',
         showGuide: match.userInput && session.aiming && session.aligned,
         interactive,
         npcTime: opponent ? match.elapsed : undefined,

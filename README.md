@@ -1,6 +1,6 @@
 # Corner Pocket · 街角台球馆
 
-**0.3.1 / 八球对抗试玩版** · PC 键鼠 · 单机 · 默认对手马克
+**0.3.2 / 八球对抗试玩版** · PC 键鼠 · 单机 · 默认对手马克
 
 用支持 WebGL 2 的桌面浏览器打开 **[CornerPocket.html](CornerPocket.html)**，不用安装、启动服务或联网。它内含游戏、3D 材质、两套骨骼角色、字体、物理 Worker、WASM、音样、三首音乐和许可。网页托管请用 `dist/`；开发用的 `index.html` 不是双击版。刷新或关闭会结束当前球局。首次从 Git 检出后，请先按下文运行 `npm ci` 和 `npm run build` 生成离线版。
 
@@ -29,11 +29,12 @@
 - **对抗**：[控制器](src/game/controller.ts) 串联 [单杆输入](src/game/practice.ts)、[裁判](src/game/rules.ts) 和 [球权与选项](src/game/duel.ts)。开球进黑八不直接定胜负，开放台合法同进两组由出杆人选组；末颗本组球和黑八同进判负。仅黑八需要指袋。自由球允许重摆，开球区自由球需遵守开球线限制。训练台则不判胜负，母球落袋自动复位。更多判例见[本馆规则](docs/RULES_V01.md)，不是职业竞赛全套规则。暂无主动声明防守、自动僵局裁定、跨刷新续局和比赛存档。
 - **马克**：[候选生成与试杆](src/game/npc.ts) 在 [Worker](src/game/match.worker.ts) 内运行，包含选组、摆球、指袋、进攻、留位、防守和一库解球尝试。正式出杆前一次性加入随难度变化的执行误差，不根据击球后结果改球路。马克的偶发台词为文字，不占裁判记录；尚无配音、完整绕台走位和全身动作捕捉。
 - **物理与光道**：[适配器](src/game/physicsClient.ts) 调用同一套固定版 OpenBilliards。未蓄力按 52% 参考力预测，蓄力中按实际力度节流更新。[双边光道](src/render/guide.ts) 只到第一处接触，[金色光圈](src/render/contact.ts)标出物理预判的首碰目标，不判断花色或合法性。目标球方向短距离渐隐；同时首碰时各自标记、不猜主目标。先碰库、力度不足、比球和观战不标记。120 Hz 是回放采样率，不是碰撞求解步长。贴库自动抬杆，超过 60° 暂拒绝。
-- **玩家与马克**：[两个本地 GLB](src/characters/) 各用 53 根骨骼，人物由 MakeHuman 社区 CC0 美术素材改制。[骨骼动作](src/render/rig.ts)控制站姿、步态、俯身与运杆；[架杆手](src/render/bridge.ts)从同一人物模型提取。马克在常规出杆和站立时共用一套模型，超远台切机械架杆特写。人物资源加载失败时使用简化角色。当前还没有完整的绕台、落位和收杆过渡。见[角色制作](tools/characters/README.md)。
+- **玩家与马克**：[两个本地 GLB](src/characters/) 各用 53 根骨骼，人物由 MakeHuman 社区 CC0 美术素材改制。[骨骼动作](src/render/rig.ts)控制站姿、步态、俯身与运杆；[架杆手](src/render/bridge.ts)从同一人物模型提取。马克在常规出杆和站立时共用一套模型。人物资源加载失败时使用简化角色。目前还没有完整的绕台走位。见[角色制作](tools/characters/README.md)。
+- **架杆与送杆**：[支撑点](src/render/stance.ts)按常规、贴库和远台选手架或架杆器，近库短手架会缩短球杆的可见后拉距离，不削弱满力。换力度或取消蓄力时清空旧光道，保留同一瞄准的抬杆角度。[送杆](src/render/stroke.ts)只读取已经开始播放的母球位置；最多保留击球机位 176 毫秒，快撞球则提前切走，比球仍直接看俯视。
 - **实时建模**：[球馆](src/render/room.ts)、[球桌](src/render/table.ts)、[球和姿态](src/render/balls.ts)、[球杆与架杆器](src/render/actors.ts)、[服饰及配件](src/render/cast.ts)、[镜头](src/render/stage.ts)。主桌 2.54 × 1.27 m，球直径 57.15 mm。库边与袋角读引擎几何，木材与砖墙为本地 CC0 贴图。手架会尝试避开其他球，但极端贴库和拥挤球位仍可能穿插。
 - **点唱机**：首次交互后播放 Kevin MacLeod 的《George Street Shuffle》《C-Funk》《Hep Cats》（CC BY 4.0）。[播放器](src/game/jukebox.ts)仅使用一个媒体元素，按需加载、自动轮播，换台和再来一局不重启曲目。俯身及出杆时压低伴奏，失焦暂停。音量、开关与曲目保存在浏览器本地，存储受限时仅本次有效。
 - **音效**：[12 个录音片段](src/sounds/) 由 [Web Audio](src/game/audio.ts) 触发，球碰球有轻、中、重各两种，另有三档杆头以及碰库、散球、落袋。根据碰撞速度变化调音量，限制密集叠音。台呢滚动底声仍是合成。来源与加工见[资源和署名](public/licenses/CREDITS.md)及游戏内 `H` → 音乐、录音与署名。
-- **测试口径**：`npm test` 运行 [设计契约](docs/spec/verify.mts)、[单杆回归](tests/first-shot.mjs)、[比赛与音样回归](tests/duel.mjs)、[开球权回归](tests/lag.mjs)、[音乐回归](tests/music.mjs)、[首碰标记回归](tests/contact.mjs)、[模型与关节回归](tests/characters.mjs)。稀有判例使用构造事件；另用真实 WASM 计算 10 局固定种子自对弈，逐杆检查摆球、指袋与胜负。脚本不代表玩家胜率、主观音色或硬件帧率。
+- **测试口径**：`npm test` 运行 [设计契约](docs/spec/verify.mts)、[单杆回归](tests/first-shot.mjs)、[比赛与音样回归](tests/duel.mjs)、[开球权回归](tests/lag.mjs)、[音乐回归](tests/music.mjs)、[首碰标记回归](tests/contact.mjs)、[模型与关节回归](tests/characters.mjs)、[架杆与送杆回归](tests/stroke.mjs)。稀有判例使用构造事件；另用真实 WASM 计算 10 局固定种子自对弈，逐杆检查摆球、指袋与胜负。脚本不代表玩家胜率、主观音色或硬件帧率。
 
 ## 开发与构建
 

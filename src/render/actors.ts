@@ -1,8 +1,9 @@
-import { stanceDepth, bridgeReach } from './stance.ts';
-import { cueSupport } from './bridge.ts';
+import { planSupport } from './stance.ts';
+import { visualDraw } from './stroke.ts';
+import { cueSupport, wristFromBridge } from './bridge.ts';
 import type { makeShooter } from './tailor.ts';
 import * as T from 'three';
-import { H, R } from '../game/constants.ts';
+import { H } from '../game/constants.ts';
 import type { Aim, Ball } from '../game/types.ts';
 import {
   batch,
@@ -123,12 +124,14 @@ function makeRest(rig: T.Group, axis: T.Group, f: Finishes) {
   const rest = group(rig),
     metal = f.bronze,
     foot = f.trim;
+  const cradle = group(rest);
+  const stem = cyl(rest, metal, 0, 0, 0, 0.0036, 1, 0.0044);
   // Felt-friendly rubber feet, brass spider and a shallow V below the moving shaft.
   for (const sign of [-1, 1]) {
     rod(rest, metal, [0, 0.014, 0], [sign * 0.042, 0.005, 0], 0.005, 0.0036);
     cyl(rest, foot, sign * 0.042, 0.0033, 0, 0.0057, 0.0066, 0.0061);
-    rod(rest, metal, [0, 0.014, 0], [sign * 0.014, 0.033, 0], 0.004, 0.0038);
-    sphere(rest, foot, sign * 0.014, 0.033, 0, 0.0041);
+    rod(cradle, metal, [0, 0.014, 0], [sign * 0.014, 0.033, 0], 0.004, 0.0038);
+    sphere(cradle, foot, sign * 0.014, 0.033, 0, 0.0041);
   }
   sphere(rest, metal, 0, 0.0145, 0, 0.008);
   rod(rest, metal, [0, 0.0145, 0], [-0.019, 0.015, 0.062], 0.007, 0.0078);
@@ -137,17 +140,37 @@ function makeRest(rig: T.Group, axis: T.Group, f: Finishes) {
   const shadow = flat(rest, fade(0x070b02, 0.75), 0, 0.0008, 0, 0.165, 0.045);
   shadow.renderOrder = 1;
   const extension = rod(axis, f.trim, [0, 0, 0], [0, 0, 1], 0.015, 0.012);
-  return { rest, extension };
+  function raise(height: number) {
+    // Only the telescoping neck length changes. Keep a round cradle and flat feet.
+    const lift = Math.max(-0.01, height - 0.03);
+    cradle.position.y = lift;
+    stem.visible = lift > 0;
+    stem.scale.y = Math.max(0.001, lift);
+    stem.position.y = 0.014 + lift / 2;
+  }
+  return { rest, extension, raise };
 }
 export function makeCue(parent: Parent, f: Finishes, glove?: T.Group, fallback?: typeof makeShooter) {
   const rig = group(parent),
     axis = group(rig),
     stick = cue(axis, f),
     hand = glove ?? bridgeHand(rig);
-  if (glove) rig.add(glove);
+  if (glove) {
+    rig.add(glove);
+    // Cover the skin / sleeve junction at the same wrist as the full rig.
+    const cuff = group(glove, ...wristFromBridge.toArray());
+    cuff.rotation.y = -0.38;
+    rod(cuff, f.leather, [0, 0, -0.012], [0, 0.002, 0.022], 0.034, 0.035, 32);
+    rod(cuff, f.bronze, [0, 0.002, 0.017], [0, 0.002, 0.019], 0.0353, 0.0354, 32);
+    cyl(cuff, f.bronze, 0, 0.035, 0.005, 0.016, 0.006);
+    cyl(cuff, f.trim, 0, 0.038, 0.005, 0.014, 0.001);
+    rod(cuff, f.ivory, [0, 0.039, 0.005], [0.007, 0.039, 0.009], 0.00075);
+    rod(cuff, f.ivory, [0, 0.039, 0.005], [-0.005, 0.039, -0.005], 0.0006);
+    batch(cuff);
+  }
   const mark = fallback?.(rig, f),
     otherHand = mark ? bridgeHand(rig, false) : null;
-  const { rest, extension } = makeRest(rig, axis, f);
+  const { rest, extension, raise } = makeRest(rig, axis, f);
   const shadow = flat(rig, fade(0x01180d, 0.57), 0, 0.0009, 0, 0.29, 0.224);
   const streak = flat(rig, fade(0x00140b, 0.51), 0, 0.0008, 0.42, 0.03, 0.95);
   rig.visible = false;
@@ -158,59 +181,44 @@ export function makeCue(parent: Parent, f: Finishes, glove?: T.Group, fallback?:
     elevation: number,
     draw: number,
     npcTime?: number,
+    settling = 0,
   ) {
     const npc = npcTime !== undefined;
-    const edge = stanceDepth(white, aim.yaw),
-      extended = npc && edge > 1.25;
-    if (mark && otherHand) mark.root.visible = otherHand.visible = npc && !extended;
-    hand.visible = !npc;
-    rest.visible = extension.visible = extended;
+    const plan = planSupport(white, balls, aim, elevation, npc);
+    const { tip, reach, rail, edge, base, tilt, scale, height, z, closeUp } = plan;
+    if (mark && otherHand) mark.root.visible = otherHand.visible = npc && !closeUp;
+    hand.visible = !plan.rest && (!npc || closeUp);
+    rest.visible = plan.rest;
+    extension.visible = plan.rest && edge > 1.25;
     rig.position.set(white.x, H, -white.y);
     rig.rotation.y = -aim.yaw;
-    const { tipRight: a, tipUp: b } = aim;
-    const depth = R * Math.sqrt(1 - a * a - b * b),
-      s = Math.sin(elevation),
-      c = Math.cos(elevation);
-    axis.position.set(a * R, R + b * R * c + depth * s, depth * c - b * R * s);
+    const placeY = settling * 0.077,
+      placeZ = settling * 0.088;
+    axis.position.set(tip.x, tip.y + placeY, tip.z + placeZ);
     axis.rotation.x = -elevation;
-    stick.position.z = draw;
-    const preferred = extended ? 0.242 : npc ? Math.min(0.43, Math.max(0.219, edge - 0.76)) : 0.206;
-    const reach = bridgeReach(
-        white,
-        balls,
-        aim.yaw,
-        axis.position.x,
-        axis.position.z,
-        c,
-        preferred,
-        extended,
-      ),
-      z = axis.position.z + reach * c;
-    const wx = white.x - Math.sin(aim.yaw) * z,
-      wy = white.y - Math.cos(aim.yaw) * z;
-    const onRail = Math.abs(wx) > 0.623 || Math.abs(wy) > 1.259;
-    hand.position.set(a * R, axis.position.y + reach * s, z);
-    const base = onRail ? 0.044 : 0;
-    hand.scale.y = T.MathUtils.clamp((hand.position.y - base) / (glove ? 0.04 : 0.043), 0.56, 1.6);
-    if (glove) hand.position.y = Math.max(hand.position.y, base + 0.023);
-    if (extended) {
-      rest.position.set(hand.position.x, 0.0002, z);
-      rest.scale.y = Math.max(0.6, hand.position.y / 0.03);
-      extension.position.z = 1.481 + draw;
+    stick.position.z = visualDraw(draw, reach);
+    hand.position.set(tip.x + plan.side, Math.max(height, base + 0.023) + placeY, z + placeZ);
+    hand.scale.y = scale;
+    hand.rotation.x = -tilt;
+    if (plan.rest) {
+      rest.position.set(tip.x, 0.0002 + placeY, z + placeZ);
+      raise(height);
+      extension.position.z = 1.481 + stick.position.z;
       extension.scale.y = Math.max(0.24, edge - 0.98);
     } else if (npcTime !== undefined && otherHand) {
       otherHand.position.copy(hand.position);
       otherHand.scale.copy(hand.scale);
-      mark?.pose(npcTime, axis, otherHand, draw, edge);
+      mark?.pose(npcTime, axis, otherHand, stick.position.z, edge);
     }
-    shadow.visible = !onRail && !extended;
-    streak.visible = !onRail;
-    shadow.position.set(a * R - 0.043, 0.0009, z + 0.016);
-    streak.position.x = a * R;
-    return extended;
+    shadow.visible = !plan.rest && settling < 0.55;
+    shadow.scale.set(rail ? 0.68 : 1, rail ? 0.47 : 1, 1);
+    streak.visible = !rail && settling < 0.55;
+    shadow.position.set(tip.x + plan.side - 0.043, base + 0.0009, z + (rail ? -0.012 : 0.016) + placeZ);
+    streak.position.x = tip.x;
+    return plan;
   }
-  function support(time: number, draw: number, depth: number) {
-    return cueSupport(axis, hand.position, time, draw, depth);
+  function support(time: number, depth: number) {
+    return cueSupport(axis, hand.position, time, stick.position.z, depth);
   }
   return { rig, pose, support };
 }

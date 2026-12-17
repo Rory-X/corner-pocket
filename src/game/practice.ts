@@ -39,6 +39,7 @@ export class Practice {
   private previewId = 0;
   private lastPower = previewPower;
   private invalidPose = false;
+  private lastElevation = 0.05;
   private guideAim = centred();
   preview: Preview | null = null;
   needsPreview = false;
@@ -115,6 +116,11 @@ export class Practice {
     this.lastPower = power;
     return { id: this.previewId, data: { balls: this.balls, shot: { ...this.aim, power } } };
   }
+  // Changing power invalidates the trajectory and halo, but not the clearance
+  // of this same immutable aim. Do not snap a rail bridge flat between previews.
+  get elevation() {
+    return this.preview?.elevation ?? (this.guideAim === this.aim ? this.lastElevation : 0.05);
+  }
   get aligned() {
     // Never leave the previous lane pointing through an obstacle during a fast turn.
     return (
@@ -129,6 +135,7 @@ export class Practice {
     this.invalidPose = result === null;
     this.preview = result;
     this.guideAim = this.aim;
+    this.lastElevation = result?.elevation ?? 0.05;
     return true;
   }
   toggleAim() {
