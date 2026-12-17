@@ -68,6 +68,12 @@ async function verify(offline) {
     await open();
     await state('walk');
     assert.ok(await page.isVisible('#lagInfo'));
+    await press('h');
+    await page.waitForSelector('#instructions');
+    assert.equal(await page.locator('.dialog').evaluate((e) => e.scrollTop), 0);
+    await press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'resume');
+    await press('Escape');
     const gl = await page.evaluate(() => {
       const g = document.getElementById('table').getContext('webgl2');
       return [g.drawingBufferWidth, g.drawingBufferHeight, g.isContextLost()];
@@ -116,7 +122,10 @@ async function verify(offline) {
     await press('Escape');
     await page.waitForSelector('#concede');
     await pick('本局认输');
-    await pick('继续本局');
+    await press('ArrowRight');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), '确认认输');
+    await press('ArrowLeft');
+    await press('Enter');
     await press('Escape');
     await pick('本局认输');
     await pick('确认认输');

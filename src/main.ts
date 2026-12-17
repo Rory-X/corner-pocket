@@ -50,6 +50,16 @@ function question(tag: string, title: string, body: string, answers: HTMLButtonE
   $('rulingBody').textContent = body;
   $('answers').replaceChildren(...answers);
   $('ruling').hidden = false;
+  answers[0]?.focus({ preventScroll: true });
+}
+function stepFocus(panel: HTMLElement, back: boolean) {
+  const items = [
+    ...panel.querySelectorAll<HTMLElement>('button:enabled,input:enabled,summary,a[href]'),
+  ].filter((el) => el.getClientRects().length > 0);
+  if (!items.length) return;
+  const current = items.indexOf(document.activeElement as HTMLElement);
+  const start = current < 0 ? (back ? 0 : -1) : current;
+  items[(start + (back ? -1 : 1) + items.length) % items.length].focus();
 }
 async function boot() {
   const worker = new MatchClient(() => new SimulationWorker());
@@ -151,8 +161,10 @@ async function boot() {
     $('layouts').hidden = !open;
     $('layout').setAttribute('aria-expanded', String(open));
   }
+  let historyRevision = -1;
   function history(visible: boolean) {
     if (visible) {
+      historyRevision = match.revision;
       $('history').querySelector('h2')!.textContent = match.game ? match.scoreText : '本桌记录';
       const list = $('history').querySelector('ol')!;
       list.replaceChildren(
@@ -284,9 +296,15 @@ async function boot() {
   }
   function change(name: Mode) {
     if (inactive()) return;
-    if (name === 'duel' && match.mode !== 'duel' && saved) {
-      offerSave();
-      return;
+    if (name === 'duel' && match.mode !== 'duel') {
+      // The duel may have advanced in another tab while this tab was practising.
+      // Only adopt its current checkpoint outside an active game.
+      saved = archive.read();
+      if (saved) {
+        saveProblem = '';
+        offerSave();
+        return;
+      }
     }
     if (name === 'duel' && match.game?.winner) {
       match.rematch();
@@ -295,7 +313,7 @@ async function boot() {
     if (
       match.mode !== 'duel' ||
       match.game?.winner ||
-      (match.lag && match.screen === 'player' && session.phase === 'walk')
+      (match.lag && !saved && match.screen === 'player' && session.phase === 'walk')
     ) {
       reset(name);
       return;
@@ -330,7 +348,7 @@ async function boot() {
     if (open) audio.setScene('room');
     $('instructions').hidden = !help;
     $('houseRules').hidden = !help;
-    $('pauseActions').hidden = radio || match.mode !== 'duel';
+    $('pauseActions').hidden = radio || help || match.mode !== 'duel';
     $('watchReplay').hidden = !match.canReview || radio || help;
     $('concede').hidden = !match.canConcede || help;
     $('matchScore').hidden = !match.game || radio || help;
@@ -348,10 +366,12 @@ async function boot() {
     $('fresh').textContent = match.game?.winner ? '再来一局' : '重新挑战';
     if (open) {
       unlock();
-      $('resume').focus();
+      $('veil').querySelector('.dialog')!.scrollTop = 0;
+      $(help ? 'close' : 'resume').focus({ preventScroll: true });
     } else {
       previous = performance.now();
-      canvas.focus();
+      if (!$('ruling').hidden) $('answers').querySelector('button')?.focus({ preventScroll: true });
+      else canvas.focus();
       audio.wake();
       if (match.userInput && session.aiming) captureMouse();
     }
@@ -522,7 +542,31 @@ async function boot() {
     if (!(e.target as Element).closest('.modes')) layoutMenu(false);
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Tab' && !inactive()) e.preventDefault();
+    if (e.code === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const panel = paused
+        ? $('veil')
+        : confirming
+          ? $('answers')
+          : review.active
+            ? $('reviewDeck')
+            : null;
+      e.preventDefault();
+      if (panel) {
+        stepFocus(panel, e.shiftKey);
+        return;
+      }
+    }
+    if (!paused && !review.active && !$('ruling').hidden && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (e.repeat && (e.code === 'Enter' || e.code === 'Space')) {
+        e.preventDefault();
+        return;
+      }
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        stepFocus($('answers'), e.code === 'ArrowLeft');
+        e.preventDefault();
+        return;
+      }
+    }
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
     if (review.active) {
       if (e.code === 'KeyM') toggleSound();
@@ -844,6 +888,7 @@ async function boot() {
   }
   let lastReaction: Reaction | null = null;
   function hud(now: number) {
+    if (!$('history').hidden && historyRevision !== match.revision) history(true);
     const reaction = match.reaction;
     if (lastReaction !== reaction) {
       lastReaction = reaction;

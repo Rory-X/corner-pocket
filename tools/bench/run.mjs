@@ -235,6 +235,25 @@ try {
       console.log('trial', i, scene, JSON.stringify(data));
     }
   report.stability = await page.evaluate(run, { scene: 'reset', seconds });
+  // Only use forced GC outside timings. Two JS heap snapshots before GC can
+  // reflect the collector schedule rather than resources retained on reset.
+  const cdp = await page.context().newCDPSession(page);
+  const retained = async () => {
+    await cdp.send('HeapProfiler.collectGarbage');
+    return (await cdp.send('Runtime.getHeapUsage')).usedSize;
+  };
+  report.retained = [await retained()];
+  for (let i = 0; i < 2; i++) {
+    const next = await page.evaluate(run, { scene: 'reset', seconds });
+    report.retained.push(await retained());
+    assert.deepEqual(
+      next.visits.at(-1),
+      report.stability.visits.at(-1),
+      'render or audio resource drift',
+    );
+  }
+  await cdp.detach();
+  console.log('post-GC heap', report.retained);
   report.probes = await page.evaluate(run, { scene: 'probes', seconds });
   console.log('probes', JSON.stringify(report.probes));
   assert.deepEqual(report.errors, []);

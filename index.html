@@ -88,7 +88,7 @@
       <div id="duelInfo" hidden><span class="actorName">Mark</span><span id="actorLine"></span></div>
       <aside id="quip" hidden><span class="actorName">Mark</span><span id="quipText"></span></aside>
       <div id="actions" hidden></div>
-      <section id="ruling" role="dialog" aria-labelledby="rulingTitle" hidden>
+      <section id="ruling" role="dialog" aria-labelledby="rulingTitle" aria-describedby="rulingBody" hidden>
         <small id="rulingTag"></small>
         <h2 id="rulingTitle"></h2>
         <p id="rulingBody"></p>
@@ -208,6 +208,8 @@
               <dd>鼠标右键</dd>
               <dt>临时俯视 · 击球记录</dt>
               <dd>按住 V · 按住 Tab</dd>
+              <dt>台面选项</dt>
+              <dd>← → 选择 · Enter 确认</dd>
               <dt>重摆 / 重新挑战 · 对抗</dt>
               <dd>R · 4</dd>
               <dt>练习：自由 / 直线 / 开球</dt>
@@ -289,10 +291,14 @@
             <p>再来一局保留比分，赢家开球。重新挑战清零并重新比球。按 Tab 或 Esc 查看比分；暂停菜单中可二次确认认输。</p>
             <p>对抗从首次触球起在当前浏览器自动保存，练习不覆盖。已击出的一杆会复算至停稳。多标签页请只用一处继续，清除网站数据会失去记录。</p>
             <p>分组后还有本组球时可按 Q 声明防守，即使合法打进本组球也换手，进球不复位。犯规照判。连续六次上手没有进球且目标球布局重复，可协商重摆，或各再打三次；僵局重摆不计胜负。</p>
-            <p>
-              八球对抗：开球后仍开放，普通球不用指袋。合法分球只播报一次；清完本组后，先点袋口再打黑八。按住
-              Tab 回看。
-            </p>
+            <details class="credits">
+              <summary>街角球馆 · 八球判罚速查</summary>
+              <p>开球：进普通球可以续杆，不分组。没进球时至少要有四颗不同的目标球碰库，否则由对方决定接受台面或重开。开球进黑八不直接定胜负；有犯规由对方选择，否则由开球者选择。</p>
+              <p>分组：全色为 1–7 号，花色为 9–15 号。开放台先碰普通球，合法进球才分组；同杆进两组可自己选。分组只播报一次，可按住 Tab 回看。</p>
+              <p>普通杆：先碰本组球，之后至少有一球进袋或碰库。只在首碰前碰库不算。普通球不指袋；合法首碰后只进对手球，球留袋、换手，不算犯规。</p>
+              <p>自由球：普通犯规由对手全台摆母球。开球犯规时按提示处理；若获开球区自由球，先放在线后，想打线后的目标球要先让母球越线再返回。</p>
+              <p>黑八：本杆之前已经清空本组才能打，先点袋口。提前进、与本组最后一球同进、进错袋、离台或进黑八同时犯规都输。黑八留台、只落母球是犯规，不直接输。</p>
+            </details>
           </div>
           <p id="savedState" hidden></p>
           <button id="watchReplay" hidden>逐杆回放　·　P</button>

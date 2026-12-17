@@ -157,3 +157,19 @@ test('a late pose cannot rewind a large turn, follow a new tip, cross stances, o
     assert.equal(s.sight(op === 'timeout' ? 50 : 16), null, op);
   }
 });
+
+test('a failed shot clears the live-power guide before a new reference prediction', () => {
+  const s = new Practice(setup);
+  s.toggleAim();
+  s.press(0);
+  s.advance(890, 0.02);
+  const p = s.takePreview(890);
+  const marker = engine.preview(p.data.balls, p.data.shot);
+  assert.ok(s.acceptPreview(p.id, marker));
+  assert.deepEqual(s.sight(900).guide.first, [3]);
+  const job = s.release(940);
+  assert.ok(s.acceptShot(job.id, null));
+  assert.equal(s.sight(950), null);
+  assert.equal(s.phase, 'aim');
+  assert.ok(s.needsPreview);
+});

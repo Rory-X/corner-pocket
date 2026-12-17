@@ -268,6 +268,7 @@ export class Practice {
     this.record = result;
     if (!result) {
       this.phase = 'aim';
+      this.preview = null;
       this.sent = null;
       this.power = 0;
       this.draw = atRest;
