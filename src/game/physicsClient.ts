@@ -57,7 +57,7 @@ export function createEngine() {
     }
     return { geometry, rack, version: ob.kernel_version() };
   }
-  function record(balls: Ball[], { yaw, tipRight: a, tipUp: b, power }: Shot, parallel?: State) {
+  function scenarioFor(balls: Ball[], { yaw, tipRight: a, tipUp: b, power }: Shot, parallel?: State) {
     if (
       ![yaw, a, b, power].every(Number.isFinite) ||
       power <= 0 ||
@@ -96,6 +96,14 @@ export function createEngine() {
     if (!Number.isFinite(check.min_elevation_deg)) throw new Error('球杆净空不足，请调整方向或击点');
     shot.theta = ((check.min_elevation_deg + 0.01) * Math.PI) / 180;
     if (shot.theta > Math.PI / 3 || !clearance().ok) throw new Error('这里无法架杆，请调整方向或击点');
+    return scenario;
+  }
+  // The executed NPC stroke needs a legal pose, not a second look at its result.
+  function clearance(balls: Ball[], input: Shot) {
+    return scenarioFor(balls, input).shot.theta;
+  }
+  function record(balls: Ball[], input: Shot, parallel?: State) {
+    const scenario = scenarioFor(balls, input, parallel);
     const raw = ob.simulate_json(JSON.stringify(scenario));
     const data: RecordData = JSON.parse(raw);
     if (data.error || data.events.at(-1)?.kind !== 'Rest')
@@ -107,7 +115,13 @@ export function createEngine() {
       sampler.sample_into(Math.max(0, t), buf);
       return buf;
     };
-    return { ids, sample, events: data.events, elevation: shot.theta, free: () => sampler.free() };
+    return {
+      ids,
+      sample,
+      events: data.events,
+      elevation: scenario.shot.theta,
+      free: () => sampler.free(),
+    };
   }
   type Run = ReturnType<typeof record>;
 
@@ -350,5 +364,5 @@ export function createEngine() {
       right.free();
     }
   }
-  return { setup, preview, play, trial, lag };
+  return { setup, preview, play, trial, lag, clearance };
 }
