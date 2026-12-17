@@ -1,6 +1,6 @@
 # Corner Pocket · 街角台球馆
 
-**0.8.2 / 八球对抗试玩版** · PC 键鼠 · 单机 · 默认对手马克
+**0.9.0 / 八球对抗试玩版** · PC 键鼠 · 单机 · 默认对手马克
 
 用支持 WebGL 2 的桌面浏览器打开 **[CornerPocket.html](CornerPocket.html)**，不用安装、启动服务或联网。它内含游戏、3D 材质、五套骨骼角色、字体、物理 Worker、WASM、音样、三首音乐和许可。网页托管请用 `dist/`；开发用的 `index.html` 不是双击版。八球对抗首次触球后尝试自动保存到当前浏览器。刷新后可选择继续；练习台不会覆盖对抗存档。首次从 Git 检出后，请先按下文运行 `npm ci` 和 `npm run build` 生成离线版。
 
@@ -61,3 +61,9 @@ npm run preview
 ```
 
 `npm run build` 先做类型检查，再生成静态 `dist/` 和根目录 `CornerPocket.html`。[离线脚本](tools/offline.mjs) 会逐个核对内联音样、音乐与角色模型；单文件使用内联经典 Worker，托管版使用独立模块 Worker。不要手改构建产物。更换 WASM 先复查哈希、许可和[双引擎对照](docs/ENGINE_TRIAL.md)。
+
+### 发布检查
+
+- `npm run verify:build`：比对两版版本号、全部打包资产、许可文本、容量预算和静态 ZIP 解压后的每一项。只读检查，不上传。
+- `npm run release`：先跑测试和正式构建，在 `releases/CornerPocket-v<版本>/` 生成单文件、以 `index.html` 为根的网页 ZIP、中文使用说明、逐文件清单及 SHA-256 校验值。同一版本已存在时停止，不覆盖旧包。这个命令不推送代码、不发布到外网。
+- [可选硬件与浏览器复测](tools/bench/README.md)：与常规测试分开运行。只在验收阶段使用独立的无界面测试配置，不连接正在游玩的页面。

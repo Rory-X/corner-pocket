@@ -1,4 +1,4 @@
-# Corner Pocket 0.7 · Runtime credits
+# Corner Pocket · Runtime credits
 
 The cue, furniture, hall, table, pocket collars, balls, guides, hats, eyewear,
 watch and simplified fallback characters are built in src/render/. Labels,
