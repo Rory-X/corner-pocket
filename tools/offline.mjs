@@ -21,7 +21,7 @@ const pack = await build({
     write: false,
     assetsInlineLimit: 10_000_000,
     modulePreload: false,
-    chunkSizeWarningLimit: 9000,
+    chunkSizeWarningLimit: 20000,
   },
 });
 const files = pack.output;
@@ -41,6 +41,12 @@ assert.ok(samples.length > 0);
 for (const name of samples) {
   const encoded = await readFile('src/sounds/' + name, 'base64');
   assert.ok(js.includes('data:audio/wav;base64,' + encoded), `Missing embedded recording: ${name}`);
+}
+const music = (await readdir('src/music')).filter((name) => name.endsWith('.mp3'));
+assert.ok(music.length >= 3);
+for (const file of music) {
+  const encoded = await readFile('src/music/' + file, 'base64');
+  assert.ok(js.includes('data:audio/mpeg;base64,' + encoded), `Missing embedded track: ${file}`);
 }
 const icon = await readFile('public/eight.svg', 'base64');
 const licenses = [];

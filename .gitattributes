@@ -2,6 +2,7 @@
 *.png binary
 *.jpg binary
 *.wav binary
+*.mp3 binary
 *.wasm binary
 
 # Keep the pinned upstream files byte-identical on Windows as well as Unix.

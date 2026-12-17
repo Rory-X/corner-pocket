@@ -1,3 +1,4 @@
+import { createRadio } from './radio.ts';
 import type { Fact } from './types.ts';
 
 // These WAV one-shots are edited recordings, not synth patches. Load the bytes early,
@@ -17,6 +18,7 @@ const bank = Object.entries(takes).map(([file, url]) => ({
     .catch(() => null),
 }));
 export class PoolAudio {
+  readonly music = createRadio();
   private context?: AudioContext;
   private master?: GainNode;
   private bed?: GainNode;
@@ -70,6 +72,15 @@ export class PoolAudio {
         src.start();
       }
       if (this.context.state === 'suspended') void this.context.resume().catch(() => {});
+      // A missing decoder must not take the short pool sounds down with it.
+      if (this.master && this.music.status !== 'failed') {
+        try {
+          this.music.unlock(this.context, this.master);
+        } catch {
+          this.music.status = 'failed';
+          this.music.onChange();
+        }
+      }
     } catch {
       this.muted = true;
       this.onFailure();
@@ -77,6 +88,7 @@ export class PoolAudio {
   }
   toggle() {
     this.muted = !this.muted;
+    this.music.setMuted(this.muted);
     if (!this.muted) this.wake();
     if (this.master && this.context)
       this.master.gain.setTargetAtTime(this.muted ? 0 : 0.91, this.context.currentTime, 0.012);

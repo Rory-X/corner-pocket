@@ -5,6 +5,24 @@ are made from original geometry in src/render/. Labels, ball markings, contact
 masks and cloth weave are constructed at runtime. No concept art or assets from
 other games are used.
 
+## Jukebox · Incompetech
+
+All three recordings are by Kevin MacLeod (incompetech.com) and are licensed
+under Creative Commons Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+* “George Street Shuffle” — Kevin MacLeod, ISRC USUAN1300035, shuffle.mp3
+  https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300035
+* “C-Funk” — Kevin MacLeod, ISRC USUAN1100001, c-funk.mp3
+  https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100001
+* “Hep Cats” — Kevin MacLeod, ISRC USUAN1500022, hep-cats.mp3
+  https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500022
+
+The versions in src/music/ have trimmed trailing silence, adjusted loudness
+and been transcoded to 32 kHz stereo MP3 at 96 kb/s. The music is mixed at
+runtime with the game sounds. Source attribution and license links are also
+in the in-game help under 音乐、录音与署名.
+
 ## Pool sounds · Freesound
 
 The 12 WAVs in src/sounds/ are excerpts from the following recordings. Edits:

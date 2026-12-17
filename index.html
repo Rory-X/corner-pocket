@@ -50,6 +50,18 @@
           </section>
         </div>
         <nav>
+          <button
+            id="radio"
+            title="球馆点唱机 · J 暂停音乐 / N 下一首"
+            aria-label="球馆点唱机"
+            aria-haspopup="dialog"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 17V5l11-2v12M9 9l11-2" />
+              <ellipse cx="6" cy="17.7" rx="3.1" ry="2.45" />
+              <ellipse cx="17" cy="15.7" rx="3.1" ry="2.45" />
+            </svg>
+          </button>
           <button id="sound" title="静音 (M)" aria-label="静音" aria-pressed="false">
             <svg viewBox="0 0 24 24">
               <path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor" />
@@ -127,6 +139,34 @@
           </button>
           <small>CORNER POCKET &nbsp; / &nbsp; TABLE 01</small>
           <h1 id="title">操作说明</h1>
+          <section id="jukebox" aria-label="球馆音乐">
+            <div class="record" aria-hidden="true"><span id="musicNumber"></span></div>
+            <div class="track" aria-live="polite">
+              <span id="musicStatus"></span>
+              <strong id="musicTitle"></strong>
+              <span id="musicMeta"></span>
+            </div>
+            <div class="transport">
+              <button id="musicPrev" aria-label="上一首" title="上一首">
+                <svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 8 12l11 7Z" /></svg>
+              </button>
+              <button id="musicToggle" title="播放 / 暂停音乐 (J)" aria-label="暂停音乐">
+                <svg viewBox="0 0 24 24">
+                  <path class="pauseIcon" d="M8 5v14M16 5v14" />
+                  <path class="playIcon" d="M7 5v14l12-7Z" />
+                </svg>
+              </button>
+              <button id="musicNext" aria-label="下一首" title="下一首 (N)">
+                <svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l11 7-11 7Z" /></svg>
+              </button>
+            </div>
+            <label class="musicRange" for="musicVolume"
+              >音乐音量<input type="range" id="musicVolume" min="0" max="100" step="1" /><output
+                id="musicLevel"
+                for="musicVolume"
+              ></output
+            ></label>
+          </section>
           <div id="instructions">
             <p>
               走到母球后方，右键俯身。光道表示母球经过的宽度，虚影表示首碰位置。短光道只提示目标球的初始方向。
@@ -152,14 +192,46 @@
               <dd>1 / 2 / 3</dd>
               <dt>重摆自由球 · 更改指袋</dt>
               <dd>B · C（起身后）</dd>
-              <dt>静音 · 暂停</dt>
+              <dt>播放 / 暂停音乐 · 下一首</dt>
+              <dd>J · N</dd>
+              <dt>全局静音 · 暂停</dt>
               <dd>M · Esc</dd>
             </dl>
             <p>
               蓄力时锁定方向和击点，接近满力会小幅往复。球杆触球才算出杆。浏览器不支持鼠标锁定时，可按住中键拖动。
             </p>
             <details class="credits">
-              <summary>台球录音与署名</summary>
+              <summary>音乐、录音与署名</summary>
+              <p>
+                背景音乐：Kevin MacLeod（incompetech.com）作曲，<a
+                  href="https://creativecommons.org/licenses/by/4.0/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >CC BY 4.0</a
+                >。已裁去尾部静音、校准响度并转码。
+              </p>
+              <p>
+                <a
+                  href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300035"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >George Street Shuffle</a
+                >
+                ·
+                <a
+                  href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100001"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >C-Funk</a
+                >
+                ·
+                <a
+                  href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500022"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Hep Cats</a
+                >
+              </p>
               <p>
                 落袋：<a
                   href="https://freesound.org/people/jtroan/sounds/241373/"

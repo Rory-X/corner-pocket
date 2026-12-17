@@ -168,15 +168,18 @@ async function boot() {
       ],
     );
   }
-  function dialog(open: boolean, help = false) {
+  function dialog(open: boolean, help = false, radio = false) {
     clearInput();
     layoutMenu(false);
     paused = open;
     $('veil').hidden = !open;
-    $('title').textContent = help ? '操作说明' : '已暂停';
+    $('veil').classList.toggle('musicOnly', open && radio);
+    $('title').textContent = radio ? '球馆点唱机' : help ? '操作说明' : '已暂停';
+    $('jukebox').hidden = help;
+    if (open) audio.music.setScene('room');
     $('instructions').hidden = !help;
     $('houseRules').hidden = !help;
-    $('pauseActions').hidden = match.mode !== 'duel';
+    $('pauseActions').hidden = radio || match.mode !== 'duel';
     $('fresh').textContent = match.game?.winner ? '再来一局' : '重新挑战';
     if (open) {
       unlock();
@@ -227,7 +230,67 @@ async function boot() {
     $('sound').setAttribute('aria-pressed', String(audio.muted));
     $('sound').setAttribute('aria-label', action);
     $('sound').title = action + ' (M)';
+    renderMusic();
   }
+  const music = audio.music;
+  const slider = $<HTMLInputElement>('musicVolume');
+  function renderMusic() {
+    const playing = music.status === 'playing' && !audio.muted;
+    const active =
+      music.enabled && music.volume > 0 && music.status !== 'failed' && music.status !== 'blocked';
+    $('jukebox').classList.toggle('spinning', playing);
+    $('radio').classList.toggle('playing', playing);
+    $('musicToggle').setAttribute('aria-label', active ? '暂停音乐' : '播放音乐');
+    $('musicToggle').setAttribute('aria-pressed', String(active));
+    $('musicTitle').textContent = music.current.title;
+    $('musicMeta').textContent = `Kevin MacLeod　/　${music.current.style}`;
+    $('musicNumber').textContent = String(music.position).padStart(2, '0');
+    $('musicStatus').textContent = audio.muted
+      ? '全局静音 · M 开启'
+      : music.status === 'failed'
+        ? '音乐不可用，点击播放重试'
+        : music.status === 'blocked'
+          ? '点击播放继续'
+          : !active
+            ? '音乐已暂停'
+            : playing
+              ? '正在播放'
+              : '准备播放';
+    slider.value = String(music.volume);
+    $('musicLevel').textContent = `${music.volume}%`;
+  }
+  function toggleMusic() {
+    music.toggle();
+    audio.wake();
+  }
+  function skipMusic(direction: 1 | -1) {
+    music.skip(direction);
+    audio.wake();
+  }
+  music.onChange = renderMusic;
+  renderMusic();
+  $('radio').onclick = () => {
+    audio.wake();
+    dialog(true, false, true);
+  };
+  $('musicToggle').onclick = toggleMusic;
+  $('musicPrev').onclick = () => skipMusic(-1);
+  $('musicNext').onclick = () => skipMusic(1);
+  slider.oninput = () => {
+    music.setVolume(slider.valueAsNumber);
+    audio.wake();
+  };
+  $('veil').addEventListener('click', (e) => {
+    if (e.target === $('veil') && $('veil').classList.contains('musicOnly')) dialog(false);
+  });
+  // Music may start on the first meaningful gesture, never as a page-load side effect.
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!(e.target as Element).closest('#sound,#jukebox')) audio.wake();
+    },
+    { capture: true },
+  );
   $('layout').onclick = () => layoutMenu($('layouts').hidden);
   layoutBtns.forEach((b) => (b.onclick = () => change(b.dataset.layout as Mode)));
   $('sound').onclick = toggleSound;
@@ -269,6 +332,19 @@ async function boot() {
       return;
     }
     if (confirming) return;
+    if (e.code === 'KeyM') {
+      toggleSound();
+      return;
+    }
+    if (e.code === 'KeyJ') {
+      toggleMusic();
+      return;
+    }
+    if (e.code === 'KeyN') {
+      skipMusic(1);
+      return;
+    }
+    if (!paused && !document.hidden) audio.wake();
     if (e.code === 'KeyH') {
       dialog(!paused, true);
       return;
@@ -282,10 +358,6 @@ async function boot() {
     if (e.code === 'Space' && match.screen === 'lag-result') {
       e.preventDefault();
       advanceLag();
-      return;
-    }
-    if (e.code === 'KeyM') {
-      toggleSound();
       return;
     }
     if (e.code === 'KeyR') {
@@ -389,11 +461,16 @@ async function boot() {
       session.cancel();
     }
   });
+  window.addEventListener('focus', () => music.setFocus(!document.hidden));
+  window.addEventListener('pagehide', () => music.setFocus(false));
+  window.addEventListener('pageshow', () => music.setFocus(!document.hidden && document.hasFocus()));
   window.addEventListener('blur', () => {
+    music.setFocus(false);
     clearInput();
     if ((session.phase !== 'walk' || match.screen !== 'player') && !inactive()) dialog(true);
   });
   document.addEventListener('visibilitychange', () => {
+    music.setFocus(!document.hidden && document.hasFocus());
     clearInput();
     previous = performance.now();
   });
@@ -531,6 +608,16 @@ async function boot() {
       session.feet = walkPosition(old, session.white, session.look, keys, Math.min(0.05, dt));
     const walking = old.x !== session.feet.x || old.y !== session.feet.y;
     const impact = match.tick(now, dt);
+    const striking = session.phase === 'stroke' || (session.phase === 'follow' && session.time < 0.74);
+    music.setScene(
+      striking
+        ? 'impact'
+        : session.phase === 'follow'
+          ? 'rolling'
+          : session.aiming || match.watching
+            ? 'sighting'
+            : 'room',
+    );
     updatePreview(now);
     if (impact) audio.strike(impact, match.lag ? -0.51 : session.white.x * 0.55, match.lag?.mark.power);
     const record = session.record;
