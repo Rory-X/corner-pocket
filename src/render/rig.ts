@@ -1,4 +1,4 @@
-import { shotHands } from './handPose.ts';
+import { carryWrist, shotHands } from './handPose.ts';
 import { motion } from '../game/motion.ts';
 import { expression } from './expression.ts';
 import { footwork } from './footwork.ts';
@@ -276,17 +276,19 @@ export function createRig(model: T.Object3D) {
     face?.(time, lean, glance, shot?.time, reaction, track);
     // Chalk and right hand share the very same shaft anchor; the left hand
     // never chases a chalk cube interpolated independently in world space.
+    // Stand with the upper arm hanging, the forearm forward, and the thumb
+    // towards the tip. Rotate palm AND wrist offset in the same cue frame.
     cueDirection
-      .set(0.049 + 0.031 * step + 0.73 * chalk, -1, 0.084 + 0.041 * weight - 0.18 * chalk)
+      .set(.06 + .033*step + .856*chalk, -1, .225 + .067*weight + .19*step - .24*chalk)
       .normalize();
+    const carryFrame = frame(project(X, cueDirection), v().crossVectors(cueDirection, X));
     const hold = v(
-      0.291 - 0.038 * chalk,
-      position.get('spine_03')!.y - 0.254 + 0.032 * balance + 0.044 * chalk,
-      -0.239 + 0.105 * step - 0.073 * chalk,
+      .294 + .023*weight - .045*chalk,
+      position.get('spine_03')!.y - .069 + .017*balance + .047*chalk - .054*step,
+      -.275 + .024*step + .008*weight - .015*chalk,
     );
-    const carryOffset = v(-0.016, -0.025, -0.106);
-    if (!shot && !background) hold.y = Math.max(0.922, hold.y);
-    chalkPoint.copy(hold).add(carryOffset).addScaledVector(cueDirection, -0.618);
+    const carryOffset = carryWrist().negate().applyQuaternion(carryFrame);
+    chalkPoint.copy(hold).add(carryOffset).addScaledVector(cueDirection, -.618);
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 'l' : 'r',
         sign = i === 0 ? -1 : 1;
@@ -350,7 +352,7 @@ export function createRig(model: T.Object3D) {
         ? grip
           ? v(1.31 - 1.404 * lean, -0.44 + 1.44 * lean, 0.82 + 0.18 * lean)
           : v(-0.81, 0.615 + railReach * 1.48, 0.09)
-        : v(sign * 0.36, -0.37, 1);
+        : i && !background ? v(.255, -.6, 1) : v(sign * 0.36, -0.37, 1);
       const across = i ? cueDirection.clone().negate() : v(0, 0.65, -1);
       const forward = i ? v(0.12, -0.27, -1) : v(sign * 0.04, -1, -0.52);
       if (action && i === 0) forward.lerp(v(-0.4, 0.21, -0.94), action.lift);
@@ -359,9 +361,11 @@ export function createRig(model: T.Object3D) {
         across.lerp(v(0.62, -0.74, 0.27), chalk).applyAxisAngle(forward.clone().normalize(), rub * 0.33);
       }
       const hand = frame(across, forward).multiply(hands[i].base);
-      if (shot) {
+      const carrying = i === 1 && !background && !shot;
+      if (carrying || shot) {
         playHand ??= shotHands(bone, hands, frame);
-        if (bridge) hand.slerp(playHand(true, shot.arch ?? 0, spread, shot.rail), spread);
+        if (!shot) hand.copy(carryFrame).multiply(playHand(false, 0, 1, false, true));
+        else if (bridge) hand.slerp(playHand(true, shot.arch ?? 0, spread, shot.rail), spread);
         else hand.copy(angles(-shot.elevation)).multiply(playHand(false, shot.pull ?? 0, 1));
       }
       const wrist = limb(
@@ -369,17 +373,17 @@ export function createRig(model: T.Object3D) {
         target,
         pole,
         hand,
-        bridge ? contact : 0,
+        bridge ? contact : carrying ? .85 : 0,
       );
       if (i === 1) {
         carry.copy(wrist).add(carryOffset);
         chalkPoint.copy(carry).addScaledVector(cueDirection, -0.618);
       }
-      if (shot) continue;
+      if (shot || carrying) continue;
       for (let finger = 0; finger < digits.length; finger++) {
         const curl = i
           ? 0.7 + finger * 0.032
-          : 0.12 + 0.042 * finger + 0.19 * chalk - 0.079 * (action?.lift ?? 0);
+          : 0.237 + 0.058 * finger + 0.09 * chalk - 0.079 * (action?.lift ?? 0);
         for (let k = 1; k <= 3; k++) {
           const b = bone(`${digits[finger]}_0${k}_${side}`);
           b.quaternion.setFromAxisAngle(hands[i].across, sign * (k === 1 ? curl : curl * 1.13));

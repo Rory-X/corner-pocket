@@ -1,4 +1,5 @@
-import { bridgePhase, bridgeWrist, gripPhase, gripWrist } from './handPose.ts';
+import { finishSkin, skinLandmarks } from './surfaceDetail.ts';
+import { bridgePhase, bridgeWrist, gripPhase, gripWrist, railPhase } from './handPose.ts';
 import type { planSupport } from './stance.ts';
 import * as T from 'three';
 import { motion } from '../game/motion.ts';
@@ -18,6 +19,9 @@ export class BridgeDetail extends T.Group {
       weights[0] = rail ? 0 : Math.max(0, -phase);
       weights[1] = rail ? 0 : Math.max(0, phase);
       weights[2] = rail ? 1 : 0;
+      // Independent spread target for thicker stations of the tapered cue.
+      // The fingers open; the actual pad, watch and palm do not move.
+
     }
     if (this.watch) {
       const wrist = bridgeWrist(phase, rail);
@@ -25,8 +29,8 @@ export class BridgeDetail extends T.Group {
       this.watch.position.y -= height;
       this.watch.rotation.set(
         rail ? -0.075 : -0.15 - phase * 0.09,
-        -0.33,
-        rail ? 0 : 0.058 + 0.065 * phase,
+        rail ? -0.42 : -0.33,
+        rail ? 0.043+0.095*phase : 0.058 + 0.065 * phase,
         'YXZ',
       );
     }
@@ -34,10 +38,12 @@ export class BridgeDetail extends T.Group {
 }
 
 export function plantBridge(hand: T.Object3D, plan: ReturnType<typeof planSupport>, lift = 0, back = 0) {
-  hand.position.set(plan.tip.x, plan.supportY + lift, plan.z + back);
+  hand.position.set(plan.tip.x + (plan.tucked ? .045 : 0), plan.supportY + lift, plan.z + back);
   hand.rotation.x = -plan.tilt;
   if (hand instanceof BridgeDetail) {
-    const phase = bridgePhase(plan.height - plan.base);
+    const phase = plan.tucked
+      ? railPhase(plan.nominal)
+      : bridgePhase(plan.height - plan.base);
     hand.shape(phase, plan.tucked, plan.nominal);
   } else hand.scale.y = plan.scale;
 }
@@ -106,44 +112,8 @@ function fitGlove(mesh: T.SkinnedMesh, mat: T.MeshStandardMaterial) {
   // markings and nail beds; the full arm is viewed from across the table.
   const trims = new T.BufferAttribute(new Float32Array(skinIndex.count * 2), 2);
   mesh.geometry.setAttribute('handFinish', trims);
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'attribute float bridgeCover; attribute vec2 handFinish; varying vec3 textile; varying vec3 details;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\ntextile=position*1000.;details=vec3(bridgeCover,handFinish);',
-      );
-    shader.fragmentShader =
-      'varying vec3 textile; varying vec3 details;\n' +
-      shader.fragmentShader
-        .replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
-    float edge=smoothstep(.446,.51,details.x);
-    vec2 st=vec2(textile.x+.32*textile.z,textile.z-.35*textile.x);
-    float lod=1.-smoothstep(.28,1.14,max(fwidth(st.x),fwidth(st.y)));
-    float grain=lod*sin((st.x+st.y)*4.6)*sin((st.x-st.y)*3.8);
-    vec3 weave=mix(vec3(.005,.008,.011),vec3(.017,.031,.041),smoothstep(.49,.68,details.x));
-    float ridge=1.-smoothstep(.66,1.8,abs(abs(st.x+41.)-13.-.027*st.y));
-    float stitch=1.-smoothstep(.18,.32,abs(fract(st.y*.268)-.5));
-    float top=details.z*smoothstep(12.,29.,st.y)*(1.-smoothstep(87.,107.,st.y));
-    weave*=1.+.21*grain+.12*sin(st.x*.43)*top;
-    weave=mix(weave,vec3(.12,.157,.144),ridge*top*(.34+.66*stitch));
-    weave+=vec3(.046,.061,.07)*(1.-smoothstep(.0,.054,abs(details.x-.525)));
-    // A pair of russet bar tacks on the back of the glove.
-    weave=mix(weave,vec3(.49,.18,.046),top*(1.-smoothstep(.84,1.55,abs(abs(st.y-.39*st.x-69.)-2.65)))*(1.-smoothstep(5.,8.,abs(st.x+41.))));
-    float nail=smoothstep(.2,.84,details.y);
-    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.13,1.18,1.25)+vec3(.07,.025,.024),nail);
-    diffuseColor.rgb=mix(diffuseColor.rgb,weave,edge);`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.38,nail);
-        roughnessFactor=mix(roughnessFactor,.787+.046*grain,edge);`,
-        );
-  };
-  mat.customProgramCacheKey = () => 'bridge-kid-skin-4';
+  skinLandmarks(mesh);
+  finishSkin(mat,true);
 }
 
 /** Sample a pose in the local frame of the guide. The camera-only forearm
@@ -180,7 +150,7 @@ function bakeKey(
     const mat = mesh.material as T.MeshStandardMaterial;
     if (mat.name !== 'skin' && mat.name !== 'uniform') return;
     const g = mesh.geometry;
-    if (mat.name === 'skin' && !arch) fitGlove(mesh, mat);
+    if (mat.name === 'skin' && !arch && !rail) fitGlove(mesh, mat);
     const { skinIndex, skinWeight, uv, bridgeCover } = g.attributes;
     const forearm = mesh.skeleton.bones.indexOf(rig.bone('lowerarm_l'));
     const keep = mesh.skeleton.bones.map((b: T.Bone) =>
@@ -193,6 +163,7 @@ function bakeKey(
       tex: number[] = [],
       coverage: number[] = [],
       colours: number[] = [],
+      marks: number[] = [],
       trim: number[] = [],
       triangles: number[] = [];
     for (let i = 0; i < skinIndex.count; i++) {
@@ -212,6 +183,12 @@ function bakeKey(
       vertex.add(wristFromBridge);
       if (bridgeCover) {
         const name = mesh.skeleton.bones[skinIndex.getX(i)].name;
+        // Flatten only the free pads slightly against the cap. The finger
+        // tips and the contact patch differ between the two hands.
+        if(rail && /^(middle|pinky|ring)_03_l$/.test(name)) {
+          const above=vertex.y+height;
+          vertex.y-=Math.min(Math.max(0,above-.00018)*.67,.00165)*(1-T.MathUtils.smoothstep(above,.0028,.013));
+        }
         // Nail beds and raised extensor ridges in the posed hand, not screen
         // decals. The watch and the guide share this same rest frame.
         let nail = 0;
@@ -235,6 +212,7 @@ function bakeKey(
           vertex.y += 0.00127 * zone * Math.exp(-((span / 0.005) ** 2));
         }
         trim.push(nail, top);
+        for(let c=0;c<4;c++) marks.push(g.attributes.dermis.getComponent(i,c));
       }
       if (g.attributes.color)
         for (let c = 0; c < 4; c++) colours.push(g.attributes.color.getComponent(i, c));
@@ -257,6 +235,7 @@ function bakeKey(
     if (coverage.length) detail.setAttribute('bridgeCover', new T.Float32BufferAttribute(coverage, 1));
     if (colours.length) detail.setAttribute('color', new T.Float32BufferAttribute(colours, 4));
     if (trim.length) detail.setAttribute('handFinish', new T.Float32BufferAttribute(trim, 2));
+    if(marks.length)detail.setAttribute('dermis',new T.Float32BufferAttribute(marks,4));
     detail.setIndex(triangles);
     detail.computeVertexNormals();
     hand.add(new T.Mesh(detail, mat));
@@ -271,7 +250,7 @@ export function bakeBridge(model: T.Object3D, rig: ReturnType<typeof createRig>)
   const poses = [
     bakeKey(model, rig, -1, 0.032),
     bakeKey(model, rig, 1, 0.056),
-    bakeKey(model, rig, 1, 0.016, true),
+    bakeKey(model, rig, 0, 0.033, true),
   ];
   for (const [i, part] of hand.children.entries()) {
     if (!(part instanceof T.Mesh)) continue;

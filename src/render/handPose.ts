@@ -59,21 +59,101 @@ const high: HandKey = {
   ],
 };
 
-// On the cushion the cue slides along the side of the tucked thumb, not
-// through the high cloth V. Keep the fingertips clear of the moving white.
-const cushion: HandKey = {
-  wrist: [-0.1025, 0.0329, 0.098],
-  palm: [0.325, 0.063, -0.012],
+// Rail bridge: index hooks OVER the shaft, the thumb forms the inside stop.
+// The other three fingers bear the load on the wood, not in the pocket void.
+// Interpolate these keys in millimetre height above the cap, not cue power.
+const flush: HandKey = {
+  wrist:[-0.107203, 0.028614, 0.118714],
+  palm: [0.45224, 0.15036, 0.12597],
   fingers: [
-    [0.18, 0.45, 0.217, 0.213],
-    [0.1, 0.41, 0.323, 0.265],
-    [-0.17, 0.41, 0.349, 0.364],
-    [-0.66, 0.514, 0.413, 0.344],
+    [0.90982, -0.05704, 0.48592, 1.03772],
+    [-0.00058, 0.28098, 0.49683, 0.51289],
+    [-0.30919, 0.26125, 0.62556, 0.35909],
+    [-0.55485, 0.39784, 0.45215, 0.38685],
   ],
   thumb: [
-    [0.846, -0.319, -0.36],
-    [0.472, -0.067, -0.884],
-    [-0.04, -0.2, -0.94],
+    [0.68325, -0.0799, -0.98381],
+    [0.72259, -0.30199, -0.90079],
+    [0.28599, -0.13686, -1.09086],
+  ],
+};
+const cushion: HandKey = {
+  wrist:[-0.105906, 0.029841, 0.113129],
+  palm: [0.48942, 0.15039, 0.04842],
+  fingers: [
+    [0.83405, -0.04842, 0.22772, 0.99318],
+    [-0.04723, 0.40303, 0.426, 0.43254],
+    [-0.40207, 0.3089, 0.63254, 0.43672],
+    [-0.66023, 0.43846, 0.59307, 0.48838],
+  ],
+  thumb: [
+    [0.76112, -0.1826, -0.79208],
+    [0.57664, -0.12706, -0.9106],
+    [0.15119, -0.23887, -1.06197],
+  ],
+};
+const raised: HandKey = {
+  wrist:[-0.102, 0.031, 0.082],
+  palm: [0.336, 0.17, 0.16],
+  fingers: [
+    [1.27605, -0.35752, 0.58672, 1.48807],
+    [-0.47, 0.52, 0.35, 0.40],
+    [-0.78, 0.43, 0.45, 0.40],
+    [-1.22, 0.50, 0.41, 0.39],
+  ],
+  thumb: [
+    [1.03674, -0.12206, -0.58406],
+    [0.52496, -0.16762, -1.04045],
+    [0.16566, -0.19957, -1.0689],
+  ],
+};
+
+const tower: HandKey = {
+  wrist:[-0.098103, 0.075178, 0.102098],
+  palm: [0.33497, 0.08902, 0.58456],
+  fingers: [
+    [1.42235, -0.06791, 0.63499, 1.43809],
+    [-0.60277, 0.874, 1.02982, 1.83994],
+    [-0.81806, 0.6182, 0.98783, 1.5858],
+    [-1.22963, 1.04793, 1.07118, 0.96696],
+  ],
+  thumb: [
+    [0.84486, -0.25504, -0.67222],
+    [0.45802, -0.29984, -0.79522],
+    [-0.00699, -0.24602, -1.20488],
+  ],
+};
+
+const steep: HandKey = {
+  wrist:[-0.105419, 0.081597, 0.110787],
+  palm: [0.33964, 0.07286, 1.16341],
+  fingers: [
+    [1.18816, -0.4227, 0.32749, 0.84458],
+    [-2.53151, 1.09348, 1.09899, 1.93709],
+    [-2.1763, 0.6576, 1.01779, 2.00906],
+    [-1.86, 0.9485, 0.91976, 0.77436],
+  ],
+  thumb: [
+    [0.93844, -0.27115, -1.06297],
+    [0.54584, -0.19464, -0.80084],
+    [0.40775, -0.17908, -0.96566],
+  ],
+};
+
+// A smaller circle for the 20 mm shaft, not the 28 mm playing grip.
+const upright: HandKey = {
+  wrist:[0.025703, 0.100556, 0.0],
+  palm: [0.12646, 0.20186, -0.10796],
+  fingers: [
+    [0.6791, 0.71354, 0.79358, -0.60631],
+    [0.72648, 1.00021, 0.93172, -0.03691],
+    [0.7214, 0.54135, 1.19494, 0.11426],
+    [0.3641, 0.28613, 1.09556, -0.50134],
+  ],
+  thumb: [
+    [-0.87074, -0.41839, -0.20344],
+    [-0.50226, -0.927, -0.50201],
+    [0.02971, -0.60765, 0.42871],
   ],
 };
 
@@ -116,10 +196,19 @@ const q = () => new T.Quaternion();
 export const bridgePhase = (height: number) =>
   T.MathUtils.clamp((height - 0.04) / (height < 0.04 ? 0.008 : 0.016), -1, 1);
 export const gripPhase = (draw: number) => T.MathUtils.smoothstep(draw, 0, 0.184);
+const railKeys = [flush,cushion,raised,tower,steep];
+export const railHeights = [.009,.016,.033,.063,.083];
+export function railPhase(height:number){
+  for(let i=1;i<railHeights.length;i++){
+    if(height <= railHeights[i]) return i-1 + Math.max(0,(height-railHeights[i-1])/(railHeights[i]-railHeights[i-1]));
+  }
+  return railHeights.length-1;
+}
 export function bridgeWrist(phase: number, rail = false) {
-  if (rail) return v(...cushion.wrist);
+  if(rail) return v(...railKeys[Math.floor(phase)].wrist).lerp(v(...railKeys[Math.ceil(phase)].wrist),phase%1);
   return v(...open.wrist).lerp(v(...(phase < 0 ? low : high).wrist), Math.abs(phase));
 }
+export const carryWrist = () => v(...upright.wrist);
 export function gripWrist(phase: number) {
   return v(...cradle.wrist).lerp(v(...backswing.wrist), phase);
 }
@@ -162,7 +251,7 @@ export function shotHands(
         const direction =
           digit === 'thumb'
             ? v(...key.thumb[k]).normalize()
-            : v(Math.sin(yaw), -Math.tan(row[k + 1]), -Math.cos(yaw)).normalize();
+            : v(Math.sin(yaw)*Math.cos(row[k+1]), -Math.sin(row[k+1]), -Math.cos(yaw)*Math.cos(row[k+1]));
         const world = q()
           .setFromUnitVectors(next.clone().applyQuaternion(palm).normalize(), direction)
           .multiply(palm);
@@ -176,14 +265,15 @@ export function shotHands(
   const rest = fit(open, 'l'),
     down = fit(low, 'l'),
     up = fit(high, 'l');
-  const rail = fit(cushion, 'l', true);
+  const rail = railKeys.map(key=>fit(key,'l',true)),
+    carry = fit(upright, 'r');
   const grip = fit(cradle, 'r'),
     pull = fit(backswing, 'r');
   const loose = q();
-  return (left: boolean, phase: number, plant: number, onRail = false) => {
-    const a = left ? rest : grip,
-      b = left ? (onRail ? rail : phase < 0 ? down : up) : pull;
-    const t = onRail ? 1 : Math.abs(phase);
+  return (left: boolean, phase: number, plant: number, onRail = false, standing = false) => {
+    const a = left ? (onRail ? rail[Math.floor(phase)] : rest) : standing ? carry : grip,
+      b = left ? (onRail ? rail[Math.ceil(phase)] : phase < 0 ? down : up) : pull;
+    const t = onRail ? phase%1 : Math.abs(phase);
     for (let i = 0; i < a.joints.length; i++) {
       const { b: joint, angle } = a.joints[i];
       joint.quaternion.slerpQuaternions(angle, b.joints[i].angle, t);

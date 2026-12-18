@@ -70,19 +70,19 @@ export function expression(model: T.Object3D, bones: Map<string, T.Bone>) {
       0.182 - 0.21 * lookBack,
       focus,
     );
-    const convergence = 0.012 + focus * (0.003 + 0.026 * lookBack);
+    const convergence = 0.003 + focus * (0.012 + 0.026 * lookBack);
     left.rotation.set(look, shift - convergence, 0, 'YXZ');
     right.rotation.set(look, shift + convergence, 0, 'YXZ');
     const { open, round, spread } = lips(reaction);
     const doubt = type === 'shake' ? talk : 0;
-    const squint = (0.12 + 0.187 * focus + 0.087 * smirk) * (1 - blink);
+    const squint = (0.21 + 0.097 * focus + 0.087 * smirk) * (1 - blink);
     const loud = motion('signal', r / 1.58);
     for (const side of ['left', 'right']) {
       const l = side === 'left';
       set(`eye-${side}-closure`, blink);
       set(`eye-${side}-slit`, squint);
       set(`eye-${side}-opened-up`, (1 - blink) * (0.11 * talk + 0.095 * open));
-      set(`eyebrows-${side}-inner-up`, 0.31 * doubt + 0.105 * open);
+      set(`eyebrows-${side}-inner-up`, (host ? .035 : .102)*(1-focus) + 0.31 * doubt + 0.105 * open);
       set(`eyebrows-${side}-extern-up`, smirk * (l ? 0.51 : 0.081));
       set(`eyebrows-${side}-up`, 0.046 + 0.056 * glanceAway + 0.15 * loud + 0.08 * open);
       set(`eyebrows-${side}-down`, 0.18 * focus + (l ? 0.027 : 0.079));

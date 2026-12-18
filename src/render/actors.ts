@@ -1,6 +1,7 @@
 import { wristwatch } from './wardrobe.ts';
 import type { RimProbe } from '../game/rim.ts';
-import { planSupport } from './stance.ts';
+import { railPhase } from './handPose.ts';
+import { railPad, woodMargin, planSupport } from './stance.ts';
 import { cueSupport, poseShaft, type BridgeDetail } from './bridge.ts';
 import type { makeShooter } from './tailor.ts';
 import * as T from 'three';
@@ -30,6 +31,21 @@ export function cue(parent: Parent, f: Finishes) {
     maple = surface(0xf0c68d, 0.37),
     bone = surface(0xfff4d8, 0.32),
     chalk = surface(0x456d88, 0.95);
+  // The moving shaft slides through a stationary guide. Shade only the
+  // maple crossing that contact, not the ferrule or the rest of the cue.
+  const guide = { value: -1 };
+  maple.onBeforeCompile = (s) => {
+    s.uniforms.guideAt = guide;
+    s.vertexShader='varying vec2 mapleUV;\n'+s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nmapleUV=vec2(uv.x,mix(.023,.743,uv.y));');
+    s.fragmentShader='varying vec2 mapleUV; uniform float guideAt;\n'+s.fragmentShader.replace('#include <map_fragment>',
+      `#include <map_fragment>
+        float dist=(mapleUV.y-guideAt)*(guideAt>.5?16.:43.);
+        float angle=mapleUV.x*6.283185;
+        float fibre=sin(47.*angle+1.42*sin(mapleUV.y*18.+angle*3.));
+        diffuseColor.rgb*=1.-.52*exp(-dist*dist)+.04*fibre*(1.-smoothstep(.004,.014,fwidth(mapleUV.x)));`);
+  };
+  g.userData.guide=guide;
   const section = (z0: number, z1: number, r0: number, r1: number, m: Mat) =>
     rod(g, m, [0, 0, z0], [0, 0, z1], r0, r1, 32);
   section(0, 0.004, 0.0053, 0.0061, chalk);
@@ -204,7 +220,7 @@ export function makeCue(
     otherHand = mark ? bridgeHand(rig, false) : null;
   const { rest, extension, raise } = makeRest(rig, axis, f);
   const shadow = bridgeShade(rig);
-  const railShadow = flat(rig, fade(0x01180d, 0.57), 0, 0, 0, 0.199, 0.106);
+  const railShadows = [0,1,2].map(()=>flat(rig,fade(0x200e07,.82),0,0,0,.046,.055));
   const streak = flat(rig, fade(0x00140b, 0.51), 0, 0.0008, 0.42, 0.03, 0.95);
   rig.visible = false;
   function pose(
@@ -238,20 +254,30 @@ export function makeCue(
       otherHand.scale.copy(hand.scale);
       mark?.pose(npcTime, axis, otherHand, stick.position.z, edge);
     }
-    const shade = plan.tucked ? railShadow : shadow;
-    shadow.visible = railShadow.visible = false;
-    shade.visible = !plan.rest && settling < 0.55 && recovery < 0.34;
-    shade.material.opacity =
-      (plan.tucked ? 0.57 : 1) *
-      (1 - T.MathUtils.smoothstep(recovery, 0.16, 0.34)) *
-      (npcTime === undefined || closeUp ? 1 - settling : T.MathUtils.smoothstep(npcTime, 0.33, 0.49));
-    railShadow.scale.setScalar(plan.pocket ? 0.47 : 1);
+    const grounded=!plan.rest && settling<.55 && recovery<.34;
+    const opacity=(1-T.MathUtils.smoothstep(recovery,.16,.34)) *
+      (npcTime===undefined||closeUp?1-settling:T.MathUtils.smoothstep(npcTime,.33,.49));
+    stick.userData.guide.value=grounded && plan.tucked ? plan.reach-travel-.008 : -1;
+    shadow.visible=grounded && !rail;
+    shadow.material.opacity=opacity;
+    shadow.position.set(hand.position.x-.048,base+.00051,hand.position.z);
+    // Contact shadows must not bridge empty space over a pocket. Test each
+    // projected pad against the same wood rectangles as the placement solver.
+    for(let i=0;i<railShadows.length;i++){
+      const shade=railShadows[i];
+      shade.visible=grounded && rail;
+      if(!shade.visible)continue;
+      const phase=railPhase(plan.nominal);
+      const dx=railPad(i,phase,0),dz=railPad(i,phase,1);
+      const x=hand.position.x+dx, back=hand.position.z+dz;
+      const sx=Math.sin(aim.yaw),sy=Math.cos(aim.yaw);
+      const margin=woodMargin(white.x+x*sy-back*sx, white.y-x*sx-back*sy);
+      shade.visible=margin>0;
+      shade.position.set(x,base+.00041,back);
+      shade.scale.setScalar(T.MathUtils.clamp(margin/.019,.1,1));
+      shade.material.opacity=opacity*.82;
+    }
     streak.visible = !rail && settling < 0.55 && recovery < 0.17;
-    shade.position.set(
-      hand.position.x - (plan.tucked ? 0.076 : 0.048),
-      base + 0.00051,
-      hand.position.z - (plan.tucked ? 0.044 : 0),
-    );
     streak.position.x = tip.x;
     return plan;
   }

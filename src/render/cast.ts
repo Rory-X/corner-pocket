@@ -1,3 +1,4 @@
+import { finishSkin, finishCloth } from './surfaceDetail.ts';
 import type { Reaction } from '../game/remarks.ts';
 import * as T from 'three';
 import playerUrl from '../characters/player.glb?url';
@@ -86,6 +87,26 @@ function clubPrint(m: T.MeshStandardMaterial) {
   };
   m.customProgramCacheKey = () => 'club-print-2';
 }
+// A cropped haircut needs a transition from skin to dense cards. Measure
+// this once on the two actual rest meshes, including the temple asymmetry.
+function roots(face:T.BufferGeometry,hair:T.BufferGeometry) {
+  const p=face.attributes.position, h=hair.attributes.position;
+  const roots=new T.BufferAttribute(new Float32Array(p.count),1);
+  for(let i=0;i<p.count;i++) {
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    if(y<1.642 || (Math.abs(x)<.053&&y<1.725)) continue;
+    let d=.021**2;
+    for(let k=0;k<h.count;k++) {
+      const dy=h.getY(k)-y;
+      if(dy<-.012||dy>.021)continue;
+      const dx=h.getX(k)-x,dz=h.getZ(k)-z;
+      d=Math.min(d,dx*dx+dy*dy+dz*dz);
+    }
+    roots.setX(i,1-T.MathUtils.smoothstep(Math.sqrt(d),.001,.018));
+  }
+  face.setAttribute('roots',roots);
+}
+
 export function dressed(
   scene: Parent,
   f: Finishes,
@@ -98,6 +119,7 @@ export function dressed(
   root.add(model);
   const levels: { mesh: T.SkinnedMesh; near: T.BufferGeometry; far: T.BufferGeometry }[] = [];
   const features: T.SkinnedMesh[] = [];
+  let hair:T.BufferGeometry|undefined,face:T.BufferGeometry|undefined;
   model.traverse((o) => {
     if (!(o instanceof T.SkinnedMesh)) return;
     o.frustumCulled = false;
@@ -112,19 +134,25 @@ export function dressed(
     }
     if (['lashes', 'teeth'].includes(m.name)) features.push(o);
     if (m.map) m.map.anisotropy = 4;
-    if (player && m.name === 'uniform') clubPrint(m);
+    if (m.name === 'uniform') {
+      if(player)clubPrint(m);
+      finishCloth(m, player);
+    }
     if (m.name === 'hair') {
+      hair=o.geometry;
       m.onBeforeCompile = (s) => {
         s.fragmentShader = s.fragmentShader.replace(
           '#include <map_fragment>',
           `#include <map_fragment>
           float strand=vMapUv.x*3290.+12.*sin(vMapUv.y*17.);
           float weave=(1.-smoothstep(.65,3.2,fwidth(strand)))*sin(strand);
-          diffuseColor.rgb*=1.+.29*weave;`,
+          float locks=sin(141.*vMapUv.x+3.*sin(vMapUv.y*12.));
+          diffuseColor.rgb*=.89+.45*weave+.16*locks;
+          diffuseColor.a*=.94+.25*weave;`,
         );
       };
       m.customProgramCacheKey = () => 'short-crop-1';
-      m.alphaToCoverage = false;
+      m.alphaToCoverage = true;
       m.alphaTest = 0.43;
       m.roughness = 0.81;
     }
@@ -146,26 +174,32 @@ export function dressed(
           float light=pow(max(0.,dot(reflected,normalize(vec3(.27,.34,1.)))),54.);
           float rim=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
           vec2 iris=vMapUv-(vMapUv.x<.5?vec2(.292,.702):vec2(.704,.296));
-          float glint=1.-smoothstep(.004,.013,length(iris-vec2(.027,-.028)));
+          float glint=1.-smoothstep(.004,.016,length(iris-vec2(.026,-.031)));
+          float lid=smoothstep(-.096,.065,iris.y);
+          float pupil=1.-smoothstep(.038,.055,length(iris));
+          float field=1.-smoothstep(.088,.117,length(iris));
+          float irisDetail=sin(atan(iris.y,iris.x)*35.+length(iris)*31.);
           float ring=smoothstep(.087,.108,length(iris))*(1.-smoothstep(.108,.129,length(iris)));
-          outgoingLight*=1.-.29*ring;
-          outgoingLight+=vec3(.9,.96,1.)*(.68*light+.035*rim+.73*glint);
+          outgoingLight*=(.42+.58*lid)*(1.-.39*ring)*(1.-.32*pupil);
+          outgoingLight+=vec3(.036,.029,.016)*(1.-pupil)*field*lid*(.8+.2*irisDetail);
+          outgoingLight+=vec3(.9,.96,1.)*(.48*light+.027*rim+.62*glint);
           #include <opaque_fragment>`,
         );
       };
       m.customProgramCacheKey = () => 'iris-1';
     }
     if (m.name === 'face') {
+      face=o.geometry;
       m.onBeforeCompile = (s) => {
         s.uniforms.capShade = { value: player ? 1 : 0 };
         s.vertexShader =
-          'varying vec3 bindHead;\n' +
+          'attribute float roots; varying float hairFade; varying vec3 bindHead;\n' +
           s.vertexShader.replace(
             '#include <begin_vertex>',
-            '#include <begin_vertex>\nbindHead=position;',
+            '#include <begin_vertex>\nbindHead=position;hairFade=roots;',
           );
         s.fragmentShader =
-          'varying vec3 bindHead; uniform float capShade;\n' +
+          'varying vec3 bindHead; varying float hairFade; uniform float capShade;\n' +
           s.fragmentShader.replace(
             '#include <opaque_fragment>',
             `
@@ -174,18 +208,28 @@ export function dressed(
             float brim=smoothstep(1.656,1.736,y)*depth;
             float hairline=smoothstep(1.772,1.808,y)*depth;
             outgoingLight*=mix(1.-.28*hairline,1.-.56*brim,capShade);
+            vec2 comb=vec2(bindHead.x+bindHead.y*.29+bindHead.z*.63,bindHead.y);
+            float lock=sin(comb.x*4791.+sin(comb.y*153.)*2.);
+            float rootMask=smoothstep(.017,.999, hairFade+.85*(variation.b-.52)+.08*lock);
+            outgoingLight*=1.-.79*rootMask;
+            outgoingLight+=vec3(.021,.014,.011)*rootMask;
             float fresnel=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
             outgoingLight+=diffuseColor.rgb*vec3(.072,.038,.022)*fresnel;
             #include <opaque_fragment>`,
           );
       };
-      m.customProgramCacheKey = () => 'portrait-2';
+      finishSkin(m,false);
     }
   });
+  if(face&&hair){
+    roots(face,hair);
+    for(const level of levels) if(level.mesh.geometry===face) level.far.setAttribute('roots',face.getAttribute('roots'));
+  }
   const head = rig.bone('head');
   if (player) cap(head);
   else glasses(head);
   const stick = cue(root, f);
+  stick.userData.guide.value = 0.608;
   const shade = flat(root, fade(0x110807, 0.83), 0, 0.006, 0, 0.91, 0.69);
   const watch = wristwatch(rig.bone('hand_l'), f, false);
   const back = rig.bone('middle_01_l').position.clone().normalize().negate();

@@ -406,7 +406,10 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       // The bridge may switch to the rest during a fine adjustment. It must
       // not shift the lens. Keep the eye above even a 60-degree raised butt.
       const distance = 0.61;
-      const lift = Math.max(0.246, 0.145 + distance * Math.tan(plan?.elevation ?? p.elevation));
+      // Leave sight of the white over the hooked index at close range.
+      // Use distance, not a binary rail flag, to keep the transition smooth.
+      const railRise=.117*(1-T.MathUtils.smoothstep(plan?.z ?? .35,.16,.303));
+      const lift = Math.max(0.246, 0.145 + distance * Math.tan(plan?.elevation ?? p.elevation)) + railRise;
       eye.set(white.x - s * distance, H + lift, -white.y + c * distance);
       target.set(white.x + s * 0.327, H + 0.041 - lift * 0.053, -white.y - c * 0.327);
       fov = 43;

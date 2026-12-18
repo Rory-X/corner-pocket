@@ -150,6 +150,15 @@ export function cap(head: Parent) {
   const twill = surface(0x203238, 0.87),
     edge = surface(0x424d47, 0.78),
     accent = surface(0xd4ab70, 0.8);
+  twill.onBeforeCompile=(s)=>{
+    s.vertexShader='varying vec3 hat;\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nhat=position*1000.;');
+    s.fragmentShader='varying vec3 hat;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      vec2 weave=vec2(hat.x+.55*hat.z,hat.y+hat.z-.28*hat.x);
+      float resolvable=1.-smoothstep(.33,1.02,max(fwidth(weave.x),fwidth(weave.y)));
+      float diagonal=sin(4.2*weave.y)*sin(4.6*weave.x+1.36*sin(weave.y*3.1));
+      diffuseColor.rgb*=.88+.36*diagonal*resolvable+.09*sin(weave.x*.75)*sin(weave.y*.91);
+    `);
+  };
   root.rotation.x = 0.102;
   // Profile a six-panel crown, gently pinched near the top. One continuous
   // surface at the band; no intersecting sphere and cylinder around the brow.
@@ -171,7 +180,8 @@ export function cap(head: Parent) {
   const pos = crown.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const theta = Math.atan2(pos.getX(i), pos.getZ(i));
-    const fold = 1 - 0.019 * Math.max(0, Math.cos(theta * 6)) ** 7;
+    const wrinkle = Math.sin(theta*28+pos.getY(i)*82)*.008+Math.sin(theta*15-pos.getY(i)*60)*.011;
+    const fold = 1 - 0.028 * Math.max(0, Math.cos(theta * 6)) ** 7+wrinkle*(1-T.MathUtils.smoothstep(pos.getY(i),.015,.056));
     pos.setXYZ(i, pos.getX(i) * fold, pos.getY(i), pos.getZ(i) * fold * 1.244);
   }
   crown.computeVertexNormals();

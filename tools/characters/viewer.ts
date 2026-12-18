@@ -24,7 +24,7 @@ const takes = JSON.parse(document.getElementById('fixtures')!.textContent!) as {
   geometry: Geometry;
   clips: Record<
     string,
-    { balls: { x: number; y: number; id: number }[]; power: number; record: Playback }
+    { balls: { x: number; y: number; id: number }[]; power: number; yaw: number; record: Playback }
   >;
 };
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -35,6 +35,8 @@ const pause = $('#pause'),
   status = $('#busy');
 const modes = {
   portrait: ['近景 · 眼神与呼吸', 5.9],
+  carry: ['站立持杆 · 腕线与握点', 5.6],
+  pocket: ['角袋 · 跨杆手架与支点', 3.3],
   walk: ['走位 · 起步、停步与重心', 4.5],
   chalk: ['待机 · 擦巧克', 3.8],
   shot: ['出杆 · 俯身、试杆、送杆与起身', 4.85],
@@ -157,7 +159,7 @@ async function review() {
       elevation: 0.047,
     });
     if (mode === 'chalk') solver.pose(0, actor === 'player' ? 10.11 : 5.68, false);
-    const fixture = takes.clips[mode === 'rail' ? 'rail' : 'shot'];
+    const fixture = takes.clips[mode === 'rail' || mode === 'pocket' ? mode : 'shot'];
     balls.rest(fixture.balls, true);
     balls.begin(fixture.record);
   }
@@ -258,10 +260,10 @@ async function review() {
       root = character.root;
     let fov = 38;
     const line = select.value as Line;
-    if (mode === 'shot' || mode === 'bridge' || mode === 'rail') {
-      const { record, power, balls: layout } = takes.clips[mode === 'rail' ? 'rail' : 'shot'];
+    if (mode === 'shot' || mode === 'bridge' || mode === 'rail' || mode === 'pocket') {
+      const { record, power, yaw, balls: layout } = takes.clips[mode === 'rail' || mode === 'pocket' ? mode : 'shot'];
       const full = mode === 'shot';
-      const aim = { tipRight: 0, tipUp: 0, yaw: 0, power };
+      const aim = { tipRight: 0, tipUp: 0, yaw, power };
       const t = time,
         post = t - 2.34;
       const recovery = full ? T.MathUtils.smoothstep(post, 0.245, 1.25) : 0;
@@ -320,11 +322,16 @@ async function review() {
           fov = 42;
         }
       } else {
-        center.set(plan.tip.x - 0.039, 0.786 + plan.supportY, plan.z - white.y + 0.012);
+        center.set(plan.tip.x - 0.039, 0.786 + plan.supportY, plan.z + 0.012);
         if (mode === 'rail') {
-          center.set(-0.027, 0.877, 1.322);
+          center.set(-0.036, 0.877, plan.z);
           arm.set(0.31, 0.249, -0.097);
+        } else if (mode === 'pocket') {
+          center.set(plan.tip.x - .061,.829 + plan.nominal, plan.z - .031);
+          arm.set(.186,.237,-.235);
         } else arm.set(-0.17, 0.214, 0.234);
+        center.applyAxisAngle(up,-yaw).add(v(white.x,0,-white.y));
+        arm.applyAxisAngle(up,-yaw);
         fov = 36;
       }
     } else {
@@ -352,6 +359,10 @@ async function review() {
         center.y = 0.86;
         arm.set(1.87, 0.19, -1.71);
         fov = 56;
+      } else if (mode === 'carry') {
+        center.add(v(.231,actor === 'player'?1.126:1.155,-.221));
+        arm.set(.766,.219,-.396);
+        fov=42;
       } else if (mode === 'chalk') {
         center.y = 1.301;
         arm.set(0.47, 0.266, -1.827);

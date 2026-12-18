@@ -1,3 +1,4 @@
+import { railPhase } from './handPose.ts';
 import type { RimProbe } from '../game/rim.ts';
 import { R } from '../game/constants.ts';
 import { table } from '../game/contract.ts';
@@ -84,6 +85,45 @@ export function cueContact({ tipRight: a, tipUp: b }: Aim, elevation: number) {
   };
 }
 
+// Contact footprints of the three free fingers, in the shaft frame. Ignore
+// the rounded ends of the wooden rails; a point above the liner is NOT a plant.
+const pads = [
+  [[-.06,-.066],[-.105,-.058],[-.133,-.032]],
+  [[-.06,-.07],[-.105,-.058],[-.133,-.04]],
+  [[-.087,-.083],[-.125,-.069],[-.146,-.034]],
+  [[-.079,-.038],[-.114,-.039],[-.127,-.014]],
+  [[-.082,.022],[-.112,.017],[-.131,.019]],
+] as const;
+export function railPad(i:number, phase:number,axis:0|1) {
+  const f=phase%1;
+  return pads[Math.floor(phase)][i][axis]*(1-f)+pads[Math.ceil(phase)][i][axis]*f;
+}
+export function woodMargin(x: number,y: number) {
+  x = Math.abs(x); y = Math.abs(y);
+  return Math.max(Math.min(.044-Math.abs(y-1.361), .607-x),
+    Math.min(.044-Math.abs(x-.727), .584-Math.abs(y-.654)));
+}
+function railSeat(white: Point, yaw:number, x:number, preferred:number, rim:number, tipY:number, tipZ:number, slope:number) {
+  const sx=Math.sin(yaw),sy=Math.cos(yaw);
+  let sum=0,weight=0;
+  // A continuous, weighted search rather than snapping from one free spot
+  // to another at a pocket jaw. Prefer two planted pads to an ideal reach.
+  for(let i=-23;i<=23;i++){
+    const z=preferred+i*.004;
+    const gap=tipY+(z-tipZ)*slope-.0468;
+    let score=-(i*i)/105 - Math.max(0,.008-gap)*650 - Math.max(0,z-rim-.022)*210;
+    const phase = railPhase(gap);
+    for(let j=0;j<3;j++){
+      const dx=railPad(j,phase,0), dz=railPad(j,phase,1);
+      const a=white.x+(x+dx)*sy-(z+dz)*sx, b=white.y-(x+dx)*sx-(z+dz)*sy;
+      score+=3.5*clamp((woodMargin(a,b)+.008)/.022,0,1);
+    }
+    const w=Math.exp(score);
+    sum+=w*z;weight+=w;
+  }
+  return weight>0 ? sum/weight : preferred;
+}
+
 export function planSupport(
   white: Ball,
   balls: readonly Ball[],
@@ -119,10 +159,12 @@ export function planSupport(
     const rim = behind(white, yaw, tip.x, 0.771, 1.405);
     // Bridge across the leather, not into the hole. Leave space in front of
     // the hand for the fingers as well as the ball, even on a short rail shot.
-    const z = clamp(Math.max(nose + 0.081, mouth?.bridgeZ ?? 0), 0.145, rim - 0.009);
+    const preferred = clamp(Math.max(nose + 0.119, (mouth?.bridgeZ ?? 0) - .034), 0.145, rim - 0.009);
+    const z = clamp(railSeat(white,yaw,tip.x,preferred,rim,tip.y,tip.z,s/c), .104, rim + (pocket ? .018 : -.007));
     // At a steep elevation the shaft reaches hand height before the centre
     // of the wood. Slide toward the cushion nose rather than float in the air.
-    const highLimit = (0.0468 + 0.088 - tip.y) / Math.max(1e-6, s);
+    const maxArch = clamp(.063 + (elevation-.57)*.061 + .186*Math.max(0,nose-.045),.063,.083);
+    const highLimit = (.0468 + maxArch - tip.y) / Math.max(1e-6,s);
     reach = clamp(Math.min((z - tip.z) / c, highLimit), 0.068, 0.46);
   } else if (
     !rest &&
@@ -136,11 +178,11 @@ export function planSupport(
   const height = tip.y + reach * s;
   const z = tip.z + reach * c;
   const gap = height - base;
-  // Pivot a raised bridge about the planted fingertip pads. For a low
-  // rail shot the wood carries the shaft; a tucked thumb guides its side.
+  // The index closes over the cue, thumb alongside. Only rotate the whole
+  // hand once the highest key is exhausted, about the forward pads.
   const tucked = rail || gap < 0.0308;
-  const nominal = tucked ? 0.016 : clamp(gap, 0.032, 0.056);
-  const pad = tucked ? 0.101 : 0.106;
+  const nominal = tucked ? clamp(gap,.009,.083) : clamp(gap, 0.032, 0.056);
+  const pad = tucked ? 0.087 : 0.106;
   const tilt = Math.asin(clamp(gap / Math.hypot(nominal, pad), 0, 1)) - Math.atan2(nominal, pad);
   const blocked = rail ? -clearance(white, balls, yaw, tip.x, z, false) : 0;
   const floor = base + clamp(2 * blocked, 0, 2 * R - base);

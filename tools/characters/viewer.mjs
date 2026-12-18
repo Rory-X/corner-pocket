@@ -7,16 +7,17 @@ import assert from 'node:assert/strict';
 initSync({ module: readFileSync('vendor/openbilliards/pool_wasm_bg.wasm') });
 const engine = createEngine();
 const fixtures = { geometry: engine.setup().geometry, clips: {} };
-for (const [name, y, power] of [
+for (const [name, y, power, x = 0, yaw = 0] of [
   ['shot', -0.68, 0.45],
   ['rail', -1.23, 0.28],
+  ['pocket', 1.23, 0.34, 0.604, -Math.PI * 0.75],
 ]) {
   const balls = [
-    { id: 0, x: 0, y },
+    { id: 0, x, y },
     { id: 3, x: 0.019, y: 0.61 },
   ];
-  const record = engine.play(balls, { yaw: 0, tipRight: 0, tipUp: 0, power });
-  fixtures.clips[name] = { balls, power, record: { ...record, frames: [...record.frames] } };
+  const record = engine.play(balls, { yaw, tipRight: 0, tipUp: 0, power });
+  fixtures.clips[name] = { balls, power, yaw, record: { ...record, frames: [...record.frames] } };
 }
 const result = await build({
   configFile: false,

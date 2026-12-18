@@ -68,6 +68,113 @@ def refine(mesh, region, fabric=False):
     return p,uv,np.asarray(triangles,dtype=int),w
 
 
+def forearms(mesh, joints, origin, scale):
+    """Shape the extensor mass, ulna, wrist tendons and biceps in metres.
+    Fade out above the cuff and before the hand targets, on both sides.
+    """
+    p, _, tri, _ = mesh
+    xyz = (p-origin)*scale
+    live = np.unique(tri[:,:,0])
+    for side,sign in [('l',-1), ('r',1)]:
+        s,e,w = [joints[n+'_'+side] for n in ('upperarm','lowerarm','hand')]
+        u = (e-s)/np.linalg.norm(e-s)
+        d = (w-e)/np.linalg.norm(w-e)
+        out = np.cross(u,d)*sign
+        out /= np.linalg.norm(out)
+        for axis,lower in [(d,True),(u,False)]:
+            forward = np.cross(out,axis)*sign
+            length = (xyz[live]-e)@axis
+            radial = xyz[live]-e-length[:,None]*axis
+            radius = np.linalg.norm(radial,axis=1)
+            mask = (radius<.073) & ((length>.001)&(length<.24) if lower else (length<-.003)&(length>-.105))
+            ids,t = live[mask],length[mask]*1000
+            unit = radial[mask]/np.maximum(radius[mask,None],1e-6)
+            a,b = unit@out,unit@forward
+            def curve(q):return np.exp(-q*q)
+            if lower:
+                # The broad side of the forearm is not a circular taper.
+                amount = (2.5+3.5*curve((a-.68-.002*t)/.37)+1.4*b)*curve((t-63)/54)
+                amount += 1.9*curve((a+.28-.002*t)/.18)*curve((t-125)/96)*np.maximum(0,-b)
+                amount += (2.2*a*a-1.85*b*b)*curve((t-199)/43)
+                amount += 1.2*curve((b-.25+.002*t)/.16)*curve((t-194)/60)*np.maximum(0,a)
+                amount *= np.clip(t/27,0,1)*np.clip((239-t)/32,0,1)
+            else:
+                amount = (1.5+3.1*abs(b)-1.2*a)*curve((t+70)/41)*np.clip(-t/33,0,1)
+            p[ids] += unit*(amount[:,None]*.001)/scale
+
+
+def jersey(mesh, origin, scale):
+    """Add a rolled welt to the open neckline and sleeves, with matching skin
+    weights, UV strip and shadow return. Original boundaries stay in the far LOD.
+    """
+    p,uv,tri,w = mesh
+    xyz = (p-origin)*scale
+    x,y,z = xyz.T
+    ax = abs(x)
+    tension = np.clip((ax-.074)/.084,0,1)*np.clip((.224-ax)/.036,0,1)
+    t = y-.45*ax+.034*np.sin(17*x+4*z)+.044*np.cos(9*z)
+    pull = np.sin(104*t)+.55*np.sin(159*t+13*x)+.4*np.cos(62*t-7*z)
+    ripple = .0038*pull*tension*np.exp(-((y-1.209)/.156)**2)
+    p[:,2] += ripple*np.tanh(29*z)/scale[2]
+    p[:,0] += ripple*np.sign(x)*.61/scale[0]
+    edges = set()
+    for face in tri.tolist():
+        for (a,_),(b,_) in zip(face,face[1:]+face[:1]):
+            if (b,a) in edges:edges.remove((b,a))
+            else:edges.add((a,b))
+    links = dict(sorted(edges))
+    faces=[]
+    while links:
+        i=next(iter(links));ring=[]
+        while i in links:
+            ring.append(i);i=links.pop(i)
+        points = xyz[ring]
+        if points[:,1].min()<1.24:continue
+        neck = abs(points[:,0].mean())<.12
+        # Source has a folded-under facing, i.e. this boundary is on the
+        # INSIDE. Follow the outer shell, not the radius of the lining.
+        for _ in range(3):
+            points=.5*points+.25*(np.roll(points,-1,0)+np.roll(points,1,0))
+        along = np.roll(points,-1,0)-np.roll(points,1,0)
+        axis = np.array([0,1,0]) if neck else np.array([np.sign(points[:,0].mean())*.66,-.75,0])
+        outward=np.cross(axis,along)
+        outward/=np.maximum(np.linalg.norm(outward,axis=1,keepdims=True),1e-7)
+        if np.sum((points-points.mean(0))*outward)<0:outward*=-1
+        # Dip the band at the front of the neckline. The two strips use
+        # otherwise empty atlas space below the garment's right sleeve.
+        prof = [(-16,-1),(-15,1.6),(-11,2.1),(-5,2.3),(-1,2.4),(2,2.1),(4,.95),(4,-.5),(2,-3)]
+        # Conform each strip to the fitted sleeve/neck rather than protruding
+        # from the original seam by the same amount in all directions.
+        candidates=np.flatnonzero((y>1.27) & ((ax<.142) if neck else (x*axis[0]>.14)))
+        shell=xyz[candidates]
+        outer=[]
+        for a,b in zip(points,outward):
+            local=shell-a
+            dist=local@b
+            height=local@axis
+            tangent=local@np.cross(axis,b)
+            keep=(abs(tangent)<.01)&(height>-.02)&(height<.007)&(dist<.022)
+            outer.append(max(0.,dist[keep].max(initial=0)*1000))
+        outer=np.array(outer)
+        for _ in range(6):
+            outer=.5*outer+.25*(np.roll(outer,-1)+np.roll(outer,1))
+        n=len(ring)
+        start=len(p);tex=len(uv)
+        for k,(depth,r) in enumerate(prof):
+            offset=np.interp(depth,[-16,-1,4],[1,.83,.5])
+            radius=outer*offset+r
+            q=points+.001*(axis*depth*(.78 if neck else 1)+radius[:,None]*outward)
+            p=np.vstack((p,q/scale+origin)); w=np.vstack((w,w[ring]))
+            uv=np.vstack((uv,np.column_stack((np.linspace(.805,.975,n+1),
+                                               np.full(n+1,((1514 if neck else 1214)+k*10)/2048)))))
+        for k in range(len(prof)-1):
+            for j in range(n):
+                def at(a,b):return (start+(k+a)*n+(j+b)%n,tex+(k+a)*(n+1)+j+b)
+                a,b,c,d=at(0,0),at(0,1),at(1,1),at(1,0)
+                faces.extend([[a,b,c],[a,c,d]])
+    return p,uv,np.concatenate([tri,np.array(faces)]),w
+
+
 def bake(meshes, origin, transform):
     verts=[];tris=[];used=[];sizes=[]
     for (p,_,f,_) in meshes:
@@ -142,6 +249,14 @@ def portrait(source,path,player):
     face+=((noise*.11*zone)[:,:,None]*[1,-.48,-.63])
     shade+=.1*ellipse(18,452,16,6)+.14*ellipse(69,351,61,10)
     shade+=.16*ellipse(0,245,209,64) if player else .073*ellipse(0,225,222,45)
+    # Broken sun spots under the fine-scale relief pass.
+    variation=np.zeros_like(x)
+    for _ in range(245 if player else 380):
+        i,j=rng.integers([196,203],[603,522]);r=rng.uniform(.58,1.84)
+        patch=np.s_[j-5:j+6,i-5:i+6]
+        variation[patch]+=rng.uniform(.03,.194)*bell((u[patch]-i)/r)*bell((y[patch]-j)/r)
+    shade+=.07*ellipse(121,309,78,93)+variation*zone+.048*ellipse(123,387,39,22)+.07*ellipse(72,356,56,8)
+    shade+=.054*ellipse(62,475,30,14)+.065*ellipse(0,545,33,6)
     face*=1-shade[:,:,None]
     face+=((ellipse(101,411,47,30)+ellipse(0,438,29,26))[:,:,None]*[8,-3,-2])
     # Sculpt a different beard boundary on each face. Fine, directional hair
@@ -154,12 +269,12 @@ def portrait(source,path,player):
     mask=np.maximum(np.maximum(cheek,side),moustache)*lip*border
     mask*=1-.38*ellipse(0,476,11,22)-.37*ellipse(34,544,21,14)
     if player:mask*=.37+.18*ellipse(0,577,72,51)
-    face*=1-mask[:,:,None]*[.44,.43,.39]
+    face*=1-mask[:,:,None]*[.39,.389,.362]
     face=rgb(face)
     ink=ImageDraw.Draw(face,'RGBA')
     for j,i in zip(*np.where(mask>rng.random(x.shape)*2.25)):
         g=rng.random()
-        colour=(211,195,173,83) if g<(.019 if player else .13) else (38,25,17,int(41+g*75))
+        colour=(211,195,173,83) if g<(.019 if player else .13) else (38,25,17,int(26+g*65))
         ink.line((i,j,i+(400-i)*.007+rng.normal(0,.84),j+rng.uniform(1.1,3.4)),fill=colour)
     for sign in (-1,1):
         for _ in range(320):
@@ -193,6 +308,19 @@ def outfit(source,path,player):
         albedo[:]=albedo*.46+albedo.mean(2)[:,:,None]*[.5,.493,.427]
     albedo*=np.clip(.33+.67*ao,.4,1)[:,:,None]
     normal=image(source,path+'_normal.png')
+    if player:
+        normal=np.asarray(normal).copy()
+        rng=np.random.default_rng(2088)
+        for offset in [1200,1500]:
+            strip=albedo[offset:offset+114,1620:2020]
+            yy,xx=np.mgrid[:114,:400]
+            band=np.interp(yy,[0,13,22,26,34,45,54,66,73,84,100],[.4,.44,1,.79,.93,1,.86,1.02,.86,.48,.23])
+            dye=np.array([114,43,30]) if offset==1500 else np.array([131,47,31])
+            ink=np.array([226,183,123]) if offset==1200 else np.array([177,78,49])
+            pin=((yy>30)&(yy<36)) | ((yy>44)&(yy<49))
+            strip[:]=np.where(pin[:,:,None],ink,dye)*band[:,:,None]*(1+.072*np.sin(xx*2.37)+rng.normal(0,.02,xx.shape))[:,:,None]
+            normal[offset:offset+114,1620:2020]=np.stack((128+45*np.sin(xx*2.37),128+13*np.cos(yy*.48),246+7*np.cos(xx*1.88)),axis=2)
+        normal=rgb(normal)
     return encode(rgb(albedo),2048,84),encode(normal,1536,81)
 
 

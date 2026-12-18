@@ -1,12 +1,12 @@
 # Corner Pocket · 街角台球馆
 
-**1.1.1 / 街角八球** · PC 键鼠 · 单机 · 默认对手马克
+**1.2.0 / 真人感角色与双特殊手架** · PC 键鼠 · 单机 · 默认对手马克
 
 用支持 WebGL 2 的桌面浏览器打开 **[CornerPocket.html](CornerPocket.html)**，不用安装、启动服务或联网。它内含游戏、3D 材质、五套骨骼角色、字体、物理 Worker、WASM、音样、三首音乐和许可。网页托管请用 `dist/`；开发用的 `index.html` 不是双击版。八球对抗首次触球后尝试自动保存到当前浏览器。刷新后可选择继续；练习台不会覆盖对抗存档。首次从 Git 检出后，请先按下文运行 `npm ci` 和 `npm run build` 生成离线版。
 
 **已验收环境**：Windows 桌面 Chrome、Edge 的网页与断网版。详见[发行记录与已知限制](CHANGELOG.md)、[硬件性能实测](docs/PERFORMANCE.md)。
 
-**人物验收**：另有[离线角色验收台](releases/CornerPocket-v1.1.1-art/CornerPocket-Cast.html)，默认播放完整出杆。按“触球帧”停在 2.34 秒，切侧面、沿杆、俯看、握把或手架，同一帧可换人；拖进度条定位，左右键按 1/60 秒步进，空格切换暂停。也可拖动环视、半速观察、看贴库和逐句试听马克。不是比赛入口，不读写存档。没有本地发行目录时，执行 `node tools/characters/viewer.mjs` 后打开 `.scratch/rehearsal/CornerPocket-Cast.html`。
+**人物验收**：另有[离线角色验收台](releases/CornerPocket-v1.2.0-art/CornerPocket-Cast.html)，默认播放完整出杆。按“触球帧”停在 2.34 秒，切侧面、沿杆、俯看、握把或手架，同一帧可换人；拖进度条定位，左右键按 1/60 秒步进，空格切换暂停。也可拖动环视、半速观察、看贴库和逐句试听马克。不是比赛入口，不读写存档。没有本地发行目录时，执行 `node tools/characters/viewer.mjs` 后打开 `.scratch/rehearsal/CornerPocket-Cast.html`。
 
 ## 先试这三件事
 
