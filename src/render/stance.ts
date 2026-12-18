@@ -1,3 +1,4 @@
+import type { RimProbe } from '../game/rim.ts';
 import { R } from '../game/constants.ts';
 import { table } from '../game/contract.ts';
 import type { Point, Ball, Aim } from '../game/types.ts';
@@ -89,7 +90,12 @@ export function planSupport(
   aim: Aim,
   elevation: number,
   npc: boolean,
+  probe?: RimProbe,
 ) {
+  // The player can move faster than a preview round trip. Apply the very same
+  // minimum lift while waiting for the kernel to check the other obstacles.
+  const mouth = probe?.(white, aim);
+  elevation = Math.max(elevation, Math.min(Math.PI / 3, mouth?.elevation ?? 0));
   const { yaw } = aim,
     tip = cueContact(aim, elevation);
   const c = Math.cos(elevation),
@@ -103,11 +109,14 @@ export function planSupport(
   let reach = find(long);
   // Move the bridge onto the flat part of the rail instead of suspending it in
   // space behind the wooden rim. A close rail also shortens the visible pullback.
-  const rail = nose < 0.285 && tip.z + reach * c > nose - 0.066;
+  const pocket = !!mouth?.bridgeZ && tip.z + reach * c > nose - 0.094;
+  const rail = pocket || (nose < 0.285 && tip.z + reach * c > nose - 0.066);
   let rest = long && !rail;
   if (rail) {
     const rim = behind(white, yaw, tip.x, 0.771, 1.405);
-    const z = clamp(nose + 0.081, 0.115, rim - 0.018);
+    // Bridge across the leather, not into the hole. Leave space in front of
+    // the hand for the fingers as well as the ball, even on a short rail shot.
+    const z = clamp(Math.max(nose + 0.081, mouth?.bridgeZ ?? 0), 0.145, rim - 0.009);
     // At a steep elevation the shaft reaches hand height before the centre
     // of the wood. Slide toward the cushion nose rather than float in the air.
     const highLimit = (0.0468 + 0.088 - tip.y) / Math.max(1e-6, s);
@@ -126,9 +135,32 @@ export function planSupport(
   const gap = height - base;
   // For a low rail shot the shaft runs next to the index finger. For a high
   // bridge, lift the wrist rather than stretching the fingers vertically.
-  const side = rail ? -0.016 * clamp((0.031 - gap) / 0.018, 0, 1) : 0;
+  const side = rail ? -0.027 - clamp(0.135 - z, 0, 0.021) : 0;
   const tilt = clamp((gap - 0.047) / 0.079, 0, 0.84);
   const scale = clamp((gap - 0.082 * Math.sin(tilt)) / (0.039 * Math.cos(tilt)), 0.57, 1.22);
+  // Bound the rotating fingertips of both baked gloves (98 mm forward,
+  // 40 mm below the V). At a high rail this is not the shaft centreline.
+  const blocked = rail ? -clearance(white, balls, yaw, tip.x + side, z, false) : 0;
+  const floor = base + 0.001 + clamp(2 * blocked, 0, 2 * R - base);
+  const supportY = rail
+    ? Math.max(height, floor + 0.04 * scale * Math.cos(tilt) + 0.098 * Math.sin(tilt))
+    : height;
   const closeUp = rest || rail || elevation > 0.2 || gap > 0.062 || reach < prefer - 0.06;
-  return { tip, edge, reach, rest, rail, closeUp, base, tilt, scale, height, z, side };
+  return {
+    tip,
+    edge,
+    reach,
+    rest,
+    rail,
+    pocket,
+    closeUp,
+    base,
+    tilt,
+    scale,
+    height,
+    z,
+    side,
+    supportY,
+    elevation,
+  };
 }

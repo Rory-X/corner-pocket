@@ -1,3 +1,4 @@
+import type { planSupport } from './stance.ts';
 import * as T from 'three';
 import { H } from '../game/constants.ts';
 import { stanceBack, type Support, type createRig } from './rig.ts';
@@ -5,6 +6,13 @@ import { stanceBack, type Support, type createRig } from './rig.ts';
 // Wrist offset from the V between index and thumb, in metres. Both the full
 // skinned character and the cue-camera detail use this same contact point.
 export const wristFromBridge = new T.Vector3(-0.073, 0.017, 0.106);
+
+// Shared by the detailed character cutout and the procedural fallback.
+export function plantBridge(hand: T.Object3D, plan: ReturnType<typeof planSupport>, lift = 0, back = 0) {
+  hand.position.set(plan.tip.x + plan.side, plan.supportY + lift, plan.z + back);
+  hand.scale.y = plan.scale;
+  hand.rotation.x = -plan.tilt;
+}
 
 // The grip rides the draw. The bridge remains planted relative to the cloth.
 export function cueSupport(

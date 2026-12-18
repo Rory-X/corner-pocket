@@ -268,3 +268,26 @@ test('a stale browser tab cannot overwrite another tab; storage errors do not st
   settle(fault.c);
   assert.equal(fault.c.game.shots, 1);
 });
+
+test('old pocket-through strokes keep their stamp; newly appended strokes use the raised cue', async () => {
+  const book = blank(setup, 65, 'player');
+  delete book.rimFrom;
+  const shot = { power: 0.11, tipRight: 0, tipUp: 0, yaw: Math.atan2(0.6645, 0.6195) };
+  const balls = clubRack(setup.rack, book.seed);
+  const original = engine.play(balls, { ...shot, legacyRim: true });
+  const raised = engine.play(balls, shot);
+  assert.notEqual(stamp(original), stamp(raised));
+  book.entries.push({ op: 'strike', actor: 'player', shot, stamp: stamp(original) });
+  const old = await restore(pack(book), setup, api);
+  assert.equal(old.book.rimFrom, 1);
+  assert.equal(old.clips[0].shot.legacyRim, true);
+  old.book.entries.push(
+    { op: 'choose', choice: 'shooter-break' },
+    { op: 'strike', actor: 'player', shot, stamp: stamp(raised) },
+  );
+  const mixed = await restore(pack(old.book), setup, api);
+  assert.equal(mixed.clips[1].shot.legacyRim, undefined);
+  assert.equal((await playClip(mixed.clips[0], api)).elevation, original.elevation);
+  assert.equal((await playClip(mixed.clips[1], api)).elevation, raised.elevation);
+  await assert.rejects(restore(pack({ ...old.book, rimFrom: 8 }), setup, api));
+});

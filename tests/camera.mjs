@@ -5,6 +5,7 @@ import * as T from 'three';
 import { initSync } from '../vendor/openbilliards/pool_wasm.js';
 import { createEngine } from '../src/game/physicsClient.ts';
 import { H, R, layout } from '../src/game/constants.ts';
+import { exitTime, makeDissolve } from '../src/render/cuts.ts';
 import { CameraMode, createTrack, director, fullTable, viewSide } from '../src/render/camera.ts';
 initSync({
   module: readFileSync(new URL('../vendor/openbilliards/pool_wasm_bg.wasm', import.meta.url)),
@@ -207,4 +208,57 @@ test('Space affects only the current playback; reduced motion defaults to wide; 
   });
   denied.set(false);
   assert.equal(denied.follows(drill), false);
+});
+
+test('camera velocity does not snap on rebounds, drops or when a tracked subject expires', (t) => {
+  let peak = 0;
+  const samples = [...shots, ...seeded()];
+  for (const [record, yaw] of samples) {
+    const track = createTrack(record, geometry, yaw, 16 / 9);
+    let eye = v(...track.sample(0).eye),
+      velocity = v();
+    for (let i = 1; i / 120 < record.duration; i++) {
+      const next = v(...track.sample(i / 120).eye);
+      const speed = next.clone().sub(eye).multiplyScalar(120);
+      peak = Math.max(peak, speed.distanceTo(velocity) * 120);
+      eye = next;
+      velocity = speed;
+    }
+  }
+  assert.ok(peak < 75, `one-tick velocity reversal: ${peak}`);
+  t.diagnostic(`${samples.length} shots at 120 Hz, peak camera acceleration ${peak.toFixed(2)} m/s²`);
+});
+
+test('cuts finish before cue contact and never reuse an interrupted walk or a stale framebuffer', () => {
+  assert.equal(exitTime({ events: [{ kind: 'hit', a: 1, b: 0, t: 0.01 }] }, 0.01), 0);
+  assert.ok(exitTime({ events: [{ kind: 'rail', ball: 0, t: 0.19 }] }, 0.1) < 0.09);
+  const copies = [],
+    weights = [];
+  const renderer = {
+    autoClear: true,
+    getDrawingBufferSize: (size) => size.set(900, 600),
+    copyFramebufferToTexture: (texture) => copies.push(texture),
+    render(scene) {
+      assert.equal(renderer.autoClear, false);
+      weights.push(scene.children[0].material.uniforms.opacity.value);
+    },
+  };
+  const edit = makeDissolve(renderer);
+  assert.equal(edit.start('cue', 0.1), false);
+  edit.capture('cue');
+  assert.equal(edit.start('cue', 0.1), true);
+  for (let i = 0; i < 12; i++) edit.draw(1 / 60);
+  assert.ok(weights.length >= 5 && weights.every((w, i) => w >= 0 && w < (weights[i - 1] ?? 1)));
+  assert.equal(renderer.autoClear, true);
+  edit.capture('rest');
+  edit.capture('rest');
+  assert.equal(copies.length, 2);
+  assert.equal(copies[0], copies[1]);
+  assert.equal(edit.start('rest', 0.18), true);
+  edit.reset(true);
+  assert.equal(edit.start('rest', 0.18), false);
+  edit.capture('walk');
+  edit.draw(0.11);
+  assert.equal(edit.start('walk', 0.14), false);
+  assert.notEqual(copies[0], copies[2]);
 });

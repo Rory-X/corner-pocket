@@ -222,6 +222,8 @@ type Candidate = {
   plan: Plan;
   score: number;
   difficulty: number;
+  // The line to a cushion is only the first leg of a kick.
+  kick: number;
   play: Play;
   next?: Turn;
   reply?: Turn;
@@ -282,9 +284,26 @@ export function analyseTurn(turn: Turn, engine: Engine) {
         elevation: out.elevation,
       },
       difficulty: r.contact + Math.abs(r.cut) * 0.42 + (play === 'bank' ? 0.29 : 0),
+      kick: 0,
       score: 0,
       play,
     };
+    if (play === 'escape') {
+      // Estimate the difficulty of reading a cushion from the *planned* shot.
+      // Use the intended return distance and the actual pre-contact rail count.
+      let rails = 0;
+      for (const event of out.events) {
+        if (event.kind === 'hit' && (!event.a || !event.b)) break;
+        if (event.kind === 'rail' && !event.ball) rails++;
+      }
+      if (rails) {
+        const returnLeg = distance(along(r.white, shot.yaw, r.contact), r.target);
+        line.kick = Math.min(
+          2.1,
+          0.36 + returnLeg * 0.74 + (rails - 1) * 0.41 + Math.abs(shot.tipRight),
+        );
+      }
+    }
     // A clean pass with no line on the opponent's colour is valuable. A foul is
     // not. No credit for pocketing a ball that belongs to the other player.
     switch (result.action) {
@@ -447,12 +466,18 @@ export function analyseTurn(turn: Turn, engine: Engine) {
   // Do not award an untested leave an advantage simply because its reply
   // never consumed a slot in the beam. Terminal wins need no second ply.
   const best = (reviewed.length ? reviewed : lines).sort(bestFirst)[0];
-  const { plan, difficulty } = best;
+  const { plan, difficulty, kick } = best;
+  // One committed execution. A kick adds a separate cushion-read error; neither
+  // Q nor the outcome of any previous shot decides whether Mark will foul.
   const shot = {
     ...plan.shot,
     yaw: plan.shot.yaw + noise() * (0.0085 + 0.0125 * Math.min(1.5, difficulty)),
     power: clamp(plan.shot.power * (1 + 0.076 * noise()), 0.14, 0.99),
   };
+  if (kick) {
+    shot.yaw += noise() * 0.033 * kick;
+    shot.power = clamp(shot.power * (1 + noise() * 0.052 * kick), 0.14, 0.99);
+  }
   const balls = turn.hand && plan.place ? placeWhite(turn.balls, plan.place, turn.hand) : turn.balls;
   // Exactly one perturbation. Only query geometry for it. If that pose is
   // impossible, keep the original validated plan, not a second random try.

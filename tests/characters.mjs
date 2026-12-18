@@ -4,7 +4,11 @@ import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRig, solveLimb } from '../src/render/rig.ts';
-import { bakeBridge, cueSupport } from '../src/render/bridge.ts';
+import { initSync } from '../vendor/openbilliards/pool_wasm.js';
+import { createEngine } from '../src/game/physicsClient.ts';
+import { makeRimProbe } from '../src/game/rim.ts';
+import { planSupport } from '../src/render/stance.ts';
+import { bakeBridge, cueSupport, plantBridge } from '../src/render/bridge.ts';
 import { H, R } from '../src/game/constants.ts';
 import { drawAt } from '../src/game/practice.ts';
 const v = (...p) => new T.Vector3(...p);
@@ -154,5 +158,52 @@ test('two-link solver preserves lengths for collinear, coincident and unreachabl
     const { joint, end } = solveLimb(a, a.clone().add(ray), ray, 0.296, 0.263);
     assert.ok(Math.abs(a.distanceTo(joint) - 0.296) < 1e-6);
     assert.ok(Math.abs(end.distanceTo(joint) - 0.263) < 1e-6);
+  }
+});
+
+test('both actual glove meshes clear the white, shaft and rail at side and corner pockets', async (t) => {
+  initSync({
+    module: readFileSync(new URL('../vendor/openbilliards/pool_wasm_bg.wasm', import.meta.url)),
+  });
+  const e = createEngine(),
+    probe = makeRimProbe(e.setup().geometry);
+  const point = v(),
+    centre = v(0, R, 0);
+  for (const actor of ['player', 'mark']) {
+    const { scene, rig } = await asset(actor);
+    const hand = bakeBridge(scene, rig);
+    let gap = Infinity;
+    for (const [x, y, yaw] of [
+      [0.604, 1.23, -Math.PI * 0.75],
+      [-0.585, -1.219, Math.PI * 0.25],
+      [0.595, 0, -Math.PI * 0.5],
+      [0, -1.23, 0],
+    ]) {
+      const white = { id: 0, x, y };
+      for (const [tipUp, tipRight] of [
+        [0, 0],
+        [-0.47, 0],
+        [0.4, -0.2],
+        [0, 0.5],
+      ]) {
+        const aim = { yaw, power: 0.44, tipRight, tipUp },
+          pitch = e.clearance([white], aim);
+        const plan = planSupport(white, [white], aim, pitch, actor === 'mark', probe);
+        assert.ok(plan.rail);
+        plantBridge(hand, plan);
+        hand.updateMatrixWorld(true);
+        for (const mesh of hand.children) {
+          const pos = mesh.geometry.attributes.position;
+          for (const index of new Set(mesh.geometry.index.array)) {
+            point.fromBufferAttribute(pos, index).applyMatrix4(mesh.matrixWorld);
+            gap = Math.min(gap, point.distanceTo(centre) - R);
+            assert.ok(point.y > 0.046, `glove touches rail at ${point.y}`);
+            assert.ok(Math.abs(point.x - plan.tip.x) > 0.007, 'glove passes through shaft');
+          }
+        }
+      }
+    }
+    assert.ok(gap > 0.004);
+    t.diagnostic(`${actor}: closest glove vertex ${(gap * 1000).toFixed(1)} mm from cue ball`);
   }
 });

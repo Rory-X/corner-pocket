@@ -1067,6 +1067,7 @@ async function boot() {
         record: playing ?? undefined,
         elapsed: session.time,
         tracking: trackingShot,
+        thinking: match.screen === 'thinking',
         lag: match.lag
           ? { mark: match.lag.mark, draw: match.lagDraw, result: match.lag.result }
           : undefined,

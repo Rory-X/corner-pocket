@@ -5,6 +5,7 @@ import { initSync } from '../vendor/openbilliards/pool_wasm.js';
 import { createEngine } from '../src/game/physicsClient.ts';
 import { R, layout } from '../src/game/constants.ts';
 import { Practice, drawAt } from '../src/game/practice.ts';
+import { makeRimProbe, collarArc } from '../src/game/rim.ts';
 import { planSupport } from '../src/render/stance.ts';
 import { visualDraw, followThrough } from '../src/render/stroke.ts';
 initSync({
@@ -75,6 +76,12 @@ test('a cancelled power preview clears the contact marker, not the rail elevatio
   assert.ok(!s.aligned && s.elevation === preview.elevation);
   s.cancel();
   assert.ok(!s.aligned && s.elevation === preview.elevation);
+  s.move(2, 0, true, false);
+  const changed = s.takePreview();
+  assert.equal(s.elevation, preview.elevation);
+  s.acceptPreview(changed.id, null, true);
+  assert.equal(s.elevation, preview.elevation);
+  assert.equal(s.sight(15), null);
   s.toggleAim();
   s.install(drill);
   s.toggleAim();
@@ -111,4 +118,55 @@ test('follow-through is bounded by the recorded white, contact time and cloth, w
   assert.equal(followThrough(tight, normal, normal.power, 0), null);
   const lag = e.lag({ ...normal, power: 0.31 }, { ...normal, power: 0.34 });
   assert.equal(followThrough(lag, normal, 0.31, 0), null);
+});
+
+test('all six pocket collars clear the tapered shaft, from preview through real follow-through', (t) => {
+  const probe = makeRimProbe(setup.geometry);
+  let tested = 0,
+    nearest = Infinity;
+  for (const { center, radius } of setup.geometry.pockets) {
+    const white = { id: 0, x: Math.sign(center.x) * 0.604, y: Math.sign(center.y) * 1.23 };
+    const inward = Math.atan2(white.x - center.x, white.y - center.y);
+    const { phi, span } = collarArc(center);
+    for (const yaw of [inward, inward - 0.15, inward + 0.15]) {
+      for (const [tipUp, tipRight] of [
+        [0, 0],
+        [-0.46, 0],
+        [0.42, 0.15],
+        [0, -0.45],
+      ]) {
+        const shot = { ...normal, yaw, tipUp, tipRight };
+        const pitch = e.clearance([white], shot);
+        const plan = planSupport(white, [white], shot, pitch, false, probe);
+        assert.ok(plan.rail && plan.pocket && !plan.rest && plan.closeUp);
+        assert.equal(plan.elevation, pitch);
+        if (yaw === inward && !tipUp && !tipRight) {
+          assert.ok(pitch > 0.13 && pitch < 0.3);
+          const preview = e.preview([white], shot);
+          const record = e.play([white], shot);
+          assert.equal(preview.elevation, pitch);
+          assert.equal(record.elevation, pitch);
+          assert.equal(e.trial([white], shot).elevation, pitch);
+          assert.deepEqual(preview, record.guide);
+        }
+        const sx = Math.sin(yaw),
+          sy = Math.cos(yaw);
+        for (let k = 0; k <= 320; k++) {
+          const a = phi + span * (k / 160 - 1);
+          for (const r of [radius + 0.001, radius + 0.008, radius + 0.018]) {
+            const dx = center.x + r * Math.cos(a) - white.x,
+              dy = center.y + r * Math.sin(a) - white.y;
+            const z = -sx * dx - sy * dy - plan.tip.z;
+            if (z <= 0 || Math.abs(dx * sy - dy * sx - plan.tip.x) > 0.008) continue;
+            const margin = (plan.tip.y - 0.045) * Math.cos(pitch) + z * Math.sin(pitch) - 0.008;
+            nearest = Math.min(nearest, margin);
+            assert.ok(margin > 0, `shaft crosses collar at ${yaw}`);
+            tested++;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(tested > 500);
+  t.diagnostic(`${tested} shaft/collar probes, minimum normal gap ${(nearest * 1000).toFixed(2)} mm`);
 });

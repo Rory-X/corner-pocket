@@ -37,6 +37,9 @@ export type Journal = {
   first: Player | null;
   past: { player: number; npc: number };
   entries: Entry[];
+  // Older logs have no marker. Their completed commands must still be replayed
+  // with the old geometry, including after new strokes are appended.
+  rimFrom?: number;
 };
 export type Clip = {
   balls: Ball[];
@@ -80,6 +83,7 @@ export function blank(setup: Setup, seed: number, first?: Player): Journal {
     first: first ?? null,
     past: { player: 0, npc: 0 },
     entries: [],
+    rimFrom: 0,
   };
 }
 // The engine geometry is stable. Version 1 used the fixed practice numbers,
@@ -144,6 +148,8 @@ export function unpack(data: string, setup: Setup): Journal {
   check(log && Array.isArray(log.entries) && log.past);
   if ((log.version !== 1 && log.version !== 2) || log.rules !== rules || log.kernel !== setup.version)
     throw Error('存档使用的规则或物理版本不同');
+  if (log.rimFrom !== undefined)
+    check(Number.isSafeInteger(log.rimFrom) && log.rimFrom >= 0 && log.rimFrom <= log.entries.length);
   check(log.first === null || log.first === 'player' || log.first === 'npc');
   check(
     [log.seed, log.past.player, log.past.npc].every(
@@ -159,6 +165,7 @@ export function unpack(data: string, setup: Setup): Journal {
         const s = e.shot;
         check(
           s &&
+            s.legacyRim === undefined &&
             [s.power, s.tipRight, s.tipUp, s.yaw].every(Number.isFinite) &&
             Math.abs(s.yaw) < 32 &&
             Math.hypot(s.tipRight, s.tipUp) <= 0.50000001 &&
@@ -240,16 +247,18 @@ export async function restore(data: string, setup: Setup, engine: ReplayEngine) 
     run = 0,
     lastRemark = -5;
   const clips: Clip[] = [];
-  for (const entry of book.entries) {
+  const rimFrom = (book.rimFrom ??= book.entries.length);
+  for (const [index, entry] of book.entries.entries()) {
+    const replayShot = (shot: Shot): Shot => (index < rimFrom ? { ...shot, legacyRim: true } : shot);
     if (lag) {
       if (entry.op === 'lag') {
         check(!lag.result);
         const clip: Clip = {
           balls: lagLayout(),
           actor: 'player',
-          shot: entry.shot,
+          shot: replayShot(entry.shot),
           stamp: entry.stamp,
-          mark: lag.mark,
+          mark: replayShot(lag.mark),
           title: `比球 ${lag.attempt}`,
         };
         const result = await playClip(clip, engine);
@@ -320,7 +329,7 @@ export async function restore(data: string, setup: Setup, engine: ReplayEngine) 
         const clip: Clip = {
           balls: g.balls,
           actor: g.turn,
-          shot: entry.shot,
+          shot: replayShot(entry.shot),
           stamp: entry.stamp,
           title: `第 ${g.shots + 1} 杆　·　${g.turn === 'player' ? '你' : '马克'}`,
         };

@@ -5,7 +5,8 @@ import type { Aim, Evidence, Pocket } from './contract.ts';
 // Table coordinates are in metres, +y points away from the head of the table.
 export type Point = { x: number; y: number };
 export type Ball = Point & { id: number };
-export type Shot = Aim & { power: number };
+// legacyRim is added only when reconstructing a shot predating pocket clearance.
+export type Shot = Aim & { power: number; legacyRim?: true };
 export type Layout = 'drill' | 'straight' | 'break';
 export type Geometry = {
   width: number;

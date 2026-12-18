@@ -1,3 +1,4 @@
+import { makeRimProbe } from './rim.ts';
 import { lagLayout, judgeLag } from './lag.ts';
 import * as ob from '../../vendor/openbilliards/pool_wasm.js';
 import { table, cloth } from './contract.ts';
@@ -44,6 +45,7 @@ export function createEngine() {
   if (geometry.width !== table.width || geometry.length !== table.length || template.params.r !== R) {
     throw new Error('球桌规格与物理引擎不一致');
   }
+  const rim = makeRimProbe(geometry);
   function setup(): Setup {
     const rack = base.system.balls.map(({ id, state: { pos } }) => ({
       id,
@@ -57,7 +59,8 @@ export function createEngine() {
     }
     return { geometry, rack, version: ob.kernel_version() };
   }
-  function scenarioFor(balls: Ball[], { yaw, tipRight: a, tipUp: b, power }: Shot, parallel?: State) {
+  function scenarioFor(balls: Ball[], input: Shot, parallel?: State) {
+    const { yaw, tipRight: a, tipUp: b, power } = input;
     if (
       ![yaw, a, b, power].every(Number.isFinite) ||
       power <= 0 ||
@@ -95,6 +98,7 @@ export function createEngine() {
     const check = clearance();
     if (!Number.isFinite(check.min_elevation_deg)) throw new Error('球杆净空不足，请调整方向或击点');
     shot.theta = ((check.min_elevation_deg + 0.01) * Math.PI) / 180;
+    if (!input.legacyRim) shot.theta = Math.max(shot.theta, rim(balls[0], input).elevation);
     if (shot.theta > Math.PI / 3 || !clearance().ok) throw new Error('这里无法架杆，请调整方向或击点');
     return scenario;
   }

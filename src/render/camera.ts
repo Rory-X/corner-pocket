@@ -73,7 +73,9 @@ function fit(
 }
 function lens(side: number, x: number, z: number, d: number, pitch: number, tan: number): Lens {
   // Very tall frames widen the lens rather than moving through the ceiling.
-  const range = Math.min(d, maximum, 2.3 / Math.sin(pitch)),
+  const ceiling = Math.min(maximum, 2.3 / Math.sin(pitch));
+  // Ease from a physical dolly to an optical zoom before reaching the ceiling.
+  const range = Math.min(d, ceiling) - 0.055 * Math.max(0, 1 - Math.abs(d - ceiling) / 0.22) ** 2,
     h = range * Math.cos(pitch);
   return {
     eye: [x + side * h * lateral, centre + range * Math.sin(pitch), z + h * radial],
@@ -133,8 +135,15 @@ export function createTrack(p: Playback, geometry: Geometry, yaw: number, aspect
     focus = 0,
     quiet = 0,
     flight = 0;
-  const pan = 1 - Math.exp(-dt * 5.8),
-    dolly = 1 - Math.exp(-dt * 3.7);
+  // Filter the requested velocity, not the displayed samples. A rail, pocket
+  // or expiring subject used to reverse a full-speed pan within a single tick.
+  let vx = 0,
+    vz = 0,
+    vd = 0,
+    vp = 0;
+  const pan = 1 - Math.exp(-dt * 5.4),
+    dolly = 1 - Math.exp(-dt * 3.7),
+    ease = 1 - Math.exp(-dt * 12);
   let computed = -1;
   function advance(i: number) {
     const now = i * dt;
@@ -202,13 +211,16 @@ export function createTrack(p: Playback, geometry: Geometry, yaw: number, aspect
     const dx = targetX - x,
       dz = targetZ - z;
     const move = Math.min(pan, (dt * 1.22) / Math.max(0.0001, Math.sqrt(dx * dx + dz * dz)));
-    x += move * dx;
-    z += move * dz;
+    vx += ease * (move * dx - vx);
+    vz += ease * (move * dz - vz);
+    x += vx;
+    z += vz;
     const close = strength * clamp(1 - 0.32 * fastest, 0, 1);
     // Lift, rather than lower, as the action reaches the near cushion. Otherwise
     // a rolling white can hide below the wood despite being inside the frustum.
     const nearRail = clamp((side * x - 0.26) * 3.1, 0, 1);
-    pitch += dolly * (angle + (0.19 * nearRail - 0.083) * close - pitch);
+    vp += ease * (dolly * (angle + (0.19 * nearRail - 0.083) * close - pitch) - vp);
+    pitch += vp;
     const sin = Math.sin(pitch),
       cos = Math.cos(pitch);
     // The preferred frame has room for nearby cushions. Only the tighter
@@ -236,7 +248,9 @@ export function createTrack(p: Playback, geometry: Geometry, yaw: number, aspect
     }
     const reach = Math.max(limit + 0.15, 1.63 - 0.53 * close + 0.22 * Math.min(2, Math.sqrt(fastest)));
     const desired = wide + strength * (reach - wide) + (flight > now ? 0.77 : 0);
-    d = Math.max(guard, d + clamp((desired - d) * dolly, -dt * 1.62, dt * 2.4));
+    vd += ease * (clamp((desired - d) * dolly, -dt * 1.62, dt * 2.4) - vd);
+    if (d + vd < guard) vd = guard - d;
+    d += vd;
     const k = i * fields;
     path[k] = x;
     path[k + 1] = z;

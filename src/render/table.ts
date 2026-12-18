@@ -1,3 +1,4 @@
+import { collarArc } from '../game/rim.ts';
 import * as T from 'three';
 import { polish } from './lighting.ts';
 import { H } from '../game/constants.ts';
@@ -152,8 +153,7 @@ function bed(table: Parent, g: Geometry, f: Finishes) {
     mesh(table, liner, inner, x, H - 0.058, -y);
     torus(table, f.leather, x, H - 0.002, -y, r + 0.002, 0.0035);
     // Black leather pocket collars are open on the play side.
-    const phi = y === 0 ? (x > 0 ? 0 : Math.PI) : Math.atan2(y * 0.51, x);
-    const span = y === 0 ? 1.65 : 2.07;
+    const { phi, span } = collarArc({ x, y });
     const collar = new T.Shape();
     collar.absarc(x, y, r + 0.016, phi - span, phi + span, false);
     collar.absarc(x, y, r + 0.003, phi + span, phi - span, true);

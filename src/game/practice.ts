@@ -73,6 +73,7 @@ export class Practice {
     this.sent = null;
     this.record = null;
     this.preview = null;
+    this.lastElevation = 0.05;
     this.previewId++;
     this.needsPreview = false;
     this.power = this.motion = this.time = this.cursor = this.nextShot = 0;
@@ -94,6 +95,7 @@ export class Practice {
     this.sent = null;
     this.record = null;
     this.preview = null;
+    this.lastElevation = 0.05;
     this.needsPreview = false;
     this.invalidPose = false;
     this.power = this.motion = this.time = this.cursor = this.look = this.tilt = 0;
@@ -142,10 +144,10 @@ export class Practice {
     if (this.phase === 'aim') this.inFlight = { id: this.previewId, aim: this.aim, time: now };
     return { id: this.previewId, data: { balls: this.balls, shot: { ...this.aim, power } } };
   }
-  // Changing power invalidates the trajectory and halo, but not the clearance
-  // of this same immutable aim. Do not snap a rail bridge flat between previews.
+  // Hold only the physical pitch between asynchronous samples of this stance.
+  // Never carry the old trajectory or halo to a new aiming direction.
   get elevation() {
-    return this.preview?.elevation ?? (this.guideAim === this.aim ? this.lastElevation : 0.05);
+    return this.preview?.elevation ?? this.lastElevation;
   }
   get aligned() {
     // Even a single fine nudge can move a thin cut across the tangent. A ring
@@ -164,7 +166,8 @@ export class Practice {
     this.invalidPose = !interrupted && result === null;
     this.preview = result;
     this.guideAim = this.aim;
-    this.lastElevation = result?.elevation ?? 0.05;
+    if (result) this.lastElevation = result.elevation;
+    else if (!interrupted) this.lastElevation = Math.PI / 3;
     return true;
   }
   toggleAim() {
@@ -177,6 +180,7 @@ export class Practice {
     if (this.phase === 'walk') {
       if (gap(this.feet) > 0.77) return '向球桌靠近一点，再右键俯身';
       this.phase = 'aim';
+      this.lastElevation = 0.05;
       this.aim = { ...centred(), yaw: direction(this.feet, this.white) };
       this.preview = null;
       this.dirty();
@@ -312,6 +316,7 @@ export class Practice {
     this.phase = 'walk';
     this.record = null;
     this.preview = null;
+    this.lastElevation = 0.05;
     this.aim = centred();
     this.power = 0;
     this.look = this.tilt = 0;

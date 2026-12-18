@@ -1,3 +1,5 @@
+import { makeDissolve, exitTime } from './cuts.ts';
+import { makeRimProbe } from '../game/rim.ts';
 import type { Reaction } from '../game/remarks.ts';
 import { director } from './camera.ts';
 import { company } from './company.ts';
@@ -37,6 +39,7 @@ export type Pose = {
   elapsed?: number;
   tracking?: boolean;
   reviewing?: boolean;
+  thinking?: boolean;
   reaction?: Reaction | null;
 };
 const Y = new T.Vector3(0, 1, 0);
@@ -55,7 +58,10 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
   overhead.up.set(-1, 0, 0);
   overhead.position.set(0, 3.02, 0);
   overhead.lookAt(0, 0, 0);
-  const shotView = director(geometry);
+  const shotView = director(geometry),
+    reviewView = director(geometry);
+  const dissolve = makeDissolve(renderer);
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const walker = makeWalker();
   const f = finishes();
   const shade = makeRoom(scene, geometry, f);
@@ -83,9 +89,16 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     1.27,
     0.0045,
   );
+  const rim = makeRimProbe(geometry);
   const balls = new BallSet(scene, geometry),
-    playerCue = makeCue(scene, f, cast.player?.bridge),
-    markCue = makeCue(scene, f, cast.mark?.bridge, cast.mark ? undefined : cast.fallback?.makeShooter),
+    playerCue = makeCue(scene, f, rim, cast.player?.bridge),
+    markCue = makeCue(
+      scene,
+      f,
+      rim,
+      cast.mark?.bridge,
+      cast.mark ? undefined : cast.fallback?.makeShooter,
+    ),
     guide = makeGuide(scene);
   const midline = flat(
     scene,
@@ -115,8 +128,11 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     time = 0,
     lowering = 0,
     initial = true,
+    reviewing = false,
+    arrival = false,
     establishing = true;
   function resize() {
+    dissolve.reset(true);
     const w = Math.max(1, canvas.clientWidth),
       h = Math.max(1, canvas.clientHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5, Math.sqrt(2450000 / (w * h))));
@@ -177,6 +193,13 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       landing.color.setHex(place.ok ? 0xfff8de : 0xeb6245);
     }
     const { view, feet, white, aim } = p;
+    const canBlend = p.tracking && !p.reviewing && !lag && !reducedMotion.matches;
+    if (reviewing !== !!p.reviewing) {
+      reviewing = !!p.reviewing;
+      initial = true;
+      dissolve.reset();
+    }
+    if (!canBlend) dissolve.reset();
     time += dt;
     const heading = Math.atan2(white.x - feet.x, white.y - feet.y);
     // `feet` is the shooting line at the right foot. Place the torso just left and
@@ -233,6 +256,10 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
       );
     // Overhead has its own camera. Releasing V restores the exact previous pose, not an orbit.
     if (view === 'overhead') {
+      // Never tween back from a stale perspective pose after a placement or V.
+      last = view;
+      initial = true;
+      dissolve.reset();
       const half = Math.max(
         (lag ? 1.1 : p.interactive ? 1.056 : 0.95) / safeFrame,
         1.59 / camera.aspect,
@@ -307,13 +334,27 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     } else if (view === 'aim' || view === 'charging') {
       const s = Math.sin(aim.yaw),
         c = Math.cos(aim.yaw);
-      const lift = Math.max(0.246, 0.133 + 0.54 * Math.tan(Math.min(0.9, p.elevation)));
-      const distance = plan?.rest ? 0.655 : 0.59;
+      // The bridge may switch to the rest during a fine adjustment. It must
+      // not shift the lens. Keep the eye above even a 60-degree raised butt.
+      const distance = 0.61;
+      const lift = Math.max(0.246, 0.145 + distance * Math.tan(plan?.elevation ?? p.elevation));
       eye.set(white.x - s * distance, H + lift, -white.y + c * distance);
       target.set(white.x + s * 0.327, H + 0.041 - lift * 0.053, -white.y - c * 0.327);
       fov = 43;
+    } else if (p.thinking && last === 'follow' && !initial) {
+      // Mark plans during a very short beat. Hold the last composition instead
+      // of starting a zoom out only to cut away a few frames later.
+      eye.copy(camera.position);
+      target.copy(lookAt);
+      fov = camera.fov;
     } else {
-      const lens = shotView(p.record, p.elapsed ?? 0, aim.yaw, camera.aspect, !!p.tracking);
+      const lens = (reviewing ? reviewView : shotView)(
+        p.record,
+        p.elapsed ?? 0,
+        aim.yaw,
+        camera.aspect,
+        !!p.tracking,
+      );
       eye.fromArray(lens.eye);
       target.fromArray(lens.target);
       fov = (360 / Math.PI) * Math.atan(Math.tan((lens.fov * Math.PI) / 360) / safeFrame);
@@ -323,8 +364,22 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
         fov,
         (2 * Math.atan((Math.tan((fov * Math.PI) / 360) * 1.5) / camera.aspect) * 180) / Math.PI,
       );
+    const arriving = !!spectator.shot?.arrival;
+    const cut = view !== last || (view === 'approach' && arriving !== arrival);
+    arrival = arriving;
+    let blend = false;
+    if (cut && canBlend) {
+      if (last === 'follow' && (view === 'walk' || view === 'approach'))
+        blend = dissolve.start('rest', 0.18);
+      else if (last === 'approach' && (view === 'opponent' || view === 'approach'))
+        blend = dissolve.start('walk', 0.145);
+      else if (view === 'follow' && p.record)
+        blend = dissolve.start('cue', exitTime(p.record, p.elapsed ?? 0));
+      else dissolve.reset();
+    }
     const mix =
       initial ||
+      blend ||
       view === 'approach' ||
       last === 'approach' ||
       (lag && last !== view && (last === 'walk' || view === 'walk')) ||
@@ -353,6 +408,16 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     initial = false;
     patrons(time, camera, false);
     renderer.render(scene, camera);
+    if (canBlend) {
+      dissolve.draw(dt);
+      if (p.record && (sighting || watching)) dissolve.capture('cue');
+      else if (p.record && (p.elapsed ?? 0) >= p.record.duration) dissolve.capture('rest');
+      else if (view === 'approach' && spectator.shot) {
+        const { remaining, time } = spectator.shot;
+        // Copy only near the two possible cuts, not throughout the walk.
+        if (remaining < 0.115 || (remaining >= time && remaining - time < 0.2)) dissolve.capture('walk');
+      }
+    }
     return !lag && guest.root.visible && spectator.walking;
   }
   return { render, balls, guide, screenPoint, tablePoint, walker };

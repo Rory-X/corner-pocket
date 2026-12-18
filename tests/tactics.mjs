@@ -150,3 +150,111 @@ test('planner respects head string, fresh black calls and untouched open table',
   assert.equal(start.play, 'break');
   assert.ok(start.out.events.length > 4);
 });
+
+// Reproducible snookers, not a target foul quota. All legal direct lines are
+// screened. The early fixtures have one legal target, the last six have several.
+test('actual kick attempts include legal escapes and genuine ball-in-hand penalties', (t) => {
+  const cases = [
+    [ball(0, 0, -0.65), ball(1, 0, 0.33), ball(8, -0.27, 0.2), ball(11, 0, -0.31)],
+    [
+      ball(0, -0.12, -0.84),
+      ball(1, 0.15, 0.71),
+      ball(8, -0.29, 0.6),
+      ball(11, -0.09, -0.68),
+      ball(12, -0.4, -0.4),
+    ],
+    [
+      ball(0, 0.29, -0.42),
+      ball(1, -0.27, 0.91),
+      ball(8, 0.33, 0.74),
+      ball(11, 0.23, -0.28),
+      ball(13, 0.47, 0.14),
+    ],
+    [
+      ball(0, 0.41, 0.66),
+      ball(1, -0.36, -0.97),
+      ball(8, 0.07, -0.06),
+      ball(11, 0.36, 0.55),
+      ball(10, 0.47, 0.41),
+    ],
+    [ball(0, 0.21, 0.64), ball(1, 0.31, 0.03), ball(8, -0.29, -0.2), ball(11, 0.24, 0.46)],
+    [
+      ball(0, 0.1, -0.975),
+      ball(1, 0.07, 0.98),
+      ball(8, -0.27, 0.2),
+      ball(11, 0.1, -0.87),
+      ball(13, 0.238, -0.77),
+    ],
+    [
+      ball(0, 0.23, -0.62),
+      ball(1, 0.23, 0.1),
+      ball(3, 0.17, 0.42),
+      ball(7, 0.31, 0.72),
+      ball(9, 0.23, -0.49),
+      ball(12, -0.17, 0.21),
+      ball(8, -0.4, 0.44),
+    ],
+    [
+      ball(0, -0.31, 0.51),
+      ball(1, 0.2, -0.26),
+      ball(3, 0.3, -0.14),
+      ball(10, -0.21, 0.38),
+      ball(8, -0.03, -0.49),
+    ],
+    [
+      ball(0, 0.1, 0.13),
+      ball(1, 0.4, 0.4),
+      ball(2, -0.26, 0.46),
+      ball(11, 0.2, 0.22),
+      ball(15, -0.05, 0.26),
+      ball(8, -0.12, -0.41),
+    ],
+    [
+      ball(0, -0.22, -0.29),
+      ball(2, 0.11, 0.54),
+      ball(5, 0.24, 0.73),
+      ball(7, 0.31, 0.36),
+      ball(8, -0.15, -0.16),
+      ball(12, -0.52, 0.01),
+    ],
+    [
+      ball(0, 0.31, 0.74),
+      ball(2, 0.42, 0.11),
+      ball(6, 0.32, -0.5),
+      ball(7, 0.33, -0.4),
+      ball(8, 0.32, 0.67),
+      ball(15, -0.26, 0.46),
+    ],
+    [
+      ball(0, -0.24, 0.51),
+      ball(1, 0.03, -0.24),
+      ball(4, 0.06, -0.63),
+      ball(7, 0.07, -0.56),
+      ball(8, -0.18, 0.35),
+      ball(15, -0.3, -0.28),
+      ball(12, 0.38, 0.13),
+    ],
+  ];
+  const reasons = new Map();
+  let fouls = 0,
+    attempts = 0;
+  for (const balls of cases) {
+    for (let i = 0; i < 32; i++) {
+      const turn = { ...base, balls, seed: 34 + i * 7907 };
+      const { plan, play } = analyseTurn(turn, engine);
+      assert.equal(play, 'escape');
+      const out = engine.play(balls, plan.shot);
+      const verdict = judge({ ...turn, called: plan.called, safety: plan.safety }, out);
+      attempts++;
+      if (verdict.action === 'hand') {
+        fouls++;
+        reasons.set(verdict.reason, 1 + (reasons.get(verdict.reason) ?? 0));
+      }
+    }
+  }
+  assert.ok(fouls > 0 && fouls < attempts);
+  assert.ok(reasons.has('miss') && reasons.has('wrong-first') && reasons.has('no-rail'));
+  t.diagnostic(
+    `${fouls}/${attempts} screened shots gave ball in hand: ${JSON.stringify(Object.fromEntries(reasons))}`,
+  );
+});
