@@ -384,6 +384,153 @@ kbd:last-of-type,
   letter-spacing: 0.035em;
   white-space: pre-line;
 }
+
+/* A single strip of ball faces is the subject of the sentence. The same
+   SVG scales down for the scorebook and the replay transport. */
+.ballIcon {
+  width: var(--ball-size, 32px);
+  height: var(--ball-size, 32px);
+  stroke: none;
+  letter-spacing: normal;
+}
+.ballStrip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  line-height: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+#notice.broadcast {
+  --ball-size: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  max-width: min(92vw, 700px);
+  gap: 10px;
+  top: 4vh;
+  padding: 7px 17px;
+  min-height: 46px;
+  color: #fff8e7;
+  background: linear-gradient(105deg, #12221ff5, #161614ed 80%);
+  border-left: 3px solid var(--gold);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.035em;
+}
+#notice.broadcast:has(.ballStrip) {
+  padding-left: 10px;
+}
+#notice.broadcast--turn {
+  border-left-color: #8ccdbb;
+}
+#notice.broadcast--foul {
+  border-left-color: #ff886c;
+}
+#notice.broadcast--foul .resultCopy {
+  color: #ffdbc9;
+}
+#notice .resultCopy {
+  text-align: left;
+  text-wrap: balance;
+  flex: 0 0 auto;
+  max-width: min(65vw, 400px);
+}
+#notice .resultCopy small {
+  display: block;
+  color: var(--gold);
+  font-size: 14px;
+  margin-top: 2px;
+  font-weight: 500;
+}
+#game[data-state='walk'] #notice.broadcast {
+  top: max(78px, 11vh);
+}
+#game:is([data-state='place'], [data-state='call']) #notice.broadcast {
+  top: 1.4vh;
+  --ball-size: 32px;
+  padding-block: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #notice.broadcast .ballStrip {
+    animation: mark-in 0.16s ease-out;
+  }
+}
+@media (max-width: 560px) {
+  #notice.broadcast {
+    --ball-size: 32px;
+    padding-inline: 9px 13px;
+    font-size: 14px;
+    letter-spacing: normal;
+  }
+}
+#ballKey {
+  color: #e3ded1;
+  font-size: 13px;
+  padding: 12px 0;
+  border-block: 1px solid #ffffff23;
+  --ball-size: clamp(23px, 6.8vw, 34px);
+}
+#ballKey > div,
+#ballKey > div > span:not(.ballStrip) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#ballKey > div + div {
+  margin-top: 6px;
+}
+#ballKey > div:last-child {
+  justify-content: flex-start;
+  gap: 22px;
+}
+#ballKey > div > span:not(.ballStrip) {
+  flex-direction: row-reverse;
+}
+#history li {
+  --ball-size: 28px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.65;
+}
+#history .ballStrip {
+  flex-shrink: 0;
+  max-width: 88px;
+  justify-content: flex-start;
+}
+#rulingBody:has(.ballStrip),
+.lagResult #rulingBody > span,
+#clipResult,
+#answers button[data-group] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+#ruling.lagResult #rulingBody {
+  --ball-size: 22px;
+  justify-content: flex-start;
+  gap: 14px;
+}
+#answers button[data-group]::before {
+  content: '';
+  width: 19px;
+  height: 19px;
+  background: #b52120;
+  border: 1px solid #fff6e699;
+  border-radius: 50%;
+}
+#answers button[data-group='stripe']::before {
+  background: linear-gradient(#fff8e7 22%, #b52120 22% 78%, #fff8e7 78%);
+}
+
 #layouts {
   position: absolute;
   top: calc(100% + 14px);
@@ -729,7 +876,7 @@ h2 {
 #game[data-state='place'] #table {
   cursor: crosshair;
 }
-#game:is([data-state='place'], [data-state='call']) #notice {
+#game:is([data-state='place'], [data-state='call']) #notice:not(.broadcast) {
   top: 1.4%;
   padding: 4px 12px;
   font-size: 13px;
@@ -744,12 +891,12 @@ h2 {
   color: var(--gold);
 }
 #game[data-state='walk']:has(#actions:not([hidden])) #notice {
-  top: 21%;
+  top: max(120px, 21vh);
 }
 #game:is([data-state='call'], [data-state='place'], [data-state='choose']) .vignette {
   opacity: 0.48;
 }
-#game[data-state='approach'] #notice {
+#game[data-state='approach'] #notice:not(.broadcast) {
   top: auto;
   bottom: calc(4.5vh + 54px);
   left: var(--edge);
@@ -762,7 +909,7 @@ h2 {
     linear-gradient(#0b090660, transparent 20%, transparent 72%, #0a0706ac),
     radial-gradient(ellipse at center, transparent 55%, #05050935);
 }
-#game[data-state='opponent'] #notice {
+#game[data-state='opponent'] #notice:not(.broadcast) {
   top: 5%;
   background: #100e0bc7;
 }
@@ -1206,7 +1353,18 @@ h2 {
   border-radius:8px;
   padding:8px 16px;
 }
-.reviewTitle span {color:var(--gold);letter-spacing:.075em;}
+.reviewTitle {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 45px;
+}
+#clipStatus {color:var(--gold);letter-spacing:.075em;}
+#clipResult {
+  --ball-size: 27px;
+  color: #fff8e7;
+  max-width: 100%;
+}
 .reviewTitle strong {font-weight:500;border-left:1px solid #ead6b85c;padding-left:13px;}
 .reviewTools {pointer-events:auto;gap:5px;padding:6px;width:min(94vw,826px);}
 .reviewTools button,#watchReplay {

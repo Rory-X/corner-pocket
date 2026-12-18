@@ -1,4 +1,5 @@
 import { table } from './contract.ts';
+import type { Report } from './broadcast.ts';
 import type { Player } from './duel.ts';
 import type { Ball, Geometry, Playback, Shot } from './types.ts';
 
@@ -15,7 +16,7 @@ export type LagSession = {
   attempt: number;
   mark: Shot;
   result: LagResult | null;
-  history: string[];
+  reports: Report[];
 };
 
 // Choose once per lag, before the player's input. No ranking against the player's
@@ -33,7 +34,7 @@ export function startLag(seed: number, previous?: LagSession): LagSession {
     tipUp: 0,
     power: 0.37 + (rand() + rand() - 1) * 0.062,
   };
-  return { seed, attempt, mark, result: null, history: previous?.history ?? [] };
+  return { seed, attempt, mark, result: null, reports: previous?.reports ?? [] };
 }
 
 // Identify the two short cushion faces from the kernel geometry, not segment IDs.
@@ -96,4 +97,12 @@ export function lagTitle(r: LagResult) {
 }
 export function lagSummary(r: LagResult) {
   return `你（白球） ${lagScore(r.player)}　·　马克（黄球） ${lagScore(r.npc)}`;
+}
+
+// Mark's yellow cue is not the numbered 1 ball in a rack.
+export function recordLag(lag: LagSession, score: LagResult) {
+  lag.result = score;
+  const result = { tone: 'info' as const, balls: [0, 16], event: lagTitle(score) };
+  lag.reports.unshift({ text: `比球 ${lag.attempt}　${result.event}\n${lagSummary(score)}`, result });
+  return result;
 }

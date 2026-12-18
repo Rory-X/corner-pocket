@@ -9,8 +9,9 @@ import {
   type Entry,
 } from './journal.ts';
 import { afterShot, type Reaction } from './remarks.ts';
+import type { Broadcast } from './broadcast.ts';
 import { WorkerFault } from './matchClient.ts';
-import { lagLayout, startLag, lagTitle, lagSummary, type LagSession } from './lag.ts';
+import { lagLayout, startLag, recordLag, type LagSession } from './lag.ts';
 import { chooseForMark } from './npc.ts';
 import { type Duel, type Player, type Plan, type Choice, type Turn } from './duel.ts';
 import { Practice, drawAt } from './practice.ts';
@@ -39,6 +40,7 @@ export type Driver = {
   rest: (balls: Ball[], reset: boolean) => void;
   begin: (record: Playback) => void;
   notice: (message: string, ms?: number) => void;
+  broadcast?: (message: Broadcast, ms?: number) => void;
   unlock: () => void;
   save?: (book: Journal) => void;
 };
@@ -118,7 +120,7 @@ export class TableController {
     const text = this.game.resolveStall(accept);
     this.checkpoint({ op: 'stall', accept });
     this.route(accept);
-    this.driver.notice(text, 3400);
+    this.announce(text);
   }
   defend() {
     const g = this.game;
@@ -150,8 +152,18 @@ export class TableController {
   get watching() {
     return !!this.plan && (this.screen === 'lining' || this.stroke.phase === 'stroke');
   }
+  get reports() {
+    return this.game?.reports ?? this.lag?.reports ?? this.stroke.reports;
+  }
   get history() {
-    return this.game?.history ?? this.lag?.history ?? this.stroke.history;
+    return this.reports.map((row) => row.text);
+  }
+  private announce(text: string, ms = 2800) {
+    const result = this.reports[0]?.result;
+    if (!result || !this.driver.broadcast) return this.driver.notice(text, ms);
+    // Decisions and the rack result already have their own visible dialog.
+    if (this.screen === 'choose' || this.screen === 'end' || this.screen === 'deadlock') return;
+    this.driver.broadcast(result, result.groups ? 3900 : ms);
   }
   get npcDraw() {
     const t = this.elapsed;
@@ -196,7 +208,7 @@ export class TableController {
     }
     this.game = openRack(this.setup, this.book!, first);
     this.lag = null;
-    this.game.history.push(...lag.history);
+    this.game.reports.push(...lag.reports);
     this.route(true);
     this.driver.notice(`首局　·　${this.game.action}`);
   }
@@ -251,14 +263,14 @@ export class TableController {
     const text = g.choose(choice);
     this.checkpoint({ op: 'choose', choice });
     this.route(g.breaking);
-    this.driver.notice(text, 3600);
+    this.announce(text, 3500);
   }
   requestSpot(id: number) {
     if (this.screen !== 'place' || !this.game) return;
     const text = this.game.requestSpot(id);
     this.checkpoint({ op: 'spot', id });
     this.route();
-    this.driver.notice(text);
+    this.announce(text);
   }
   place(p: Point) {
     if (this.screen !== 'place' || !this.game) return;
@@ -347,7 +359,7 @@ export class TableController {
       const text = g.choose(choice);
       this.checkpoint({ op: 'choose', choice });
       this.route(g.breaking);
-      this.driver.notice(text, 3500);
+      this.announce(text, 3500);
       return;
     }
     if (g.headSpotOptions.length) {
@@ -355,7 +367,7 @@ export class TableController {
       const text = g.requestSpot(id);
       this.checkpoint({ op: 'spot', id });
       this.route();
-      this.driver.notice(text);
+      this.announce(text);
       return;
     }
     this.waiting = true;
@@ -439,12 +451,11 @@ export class TableController {
     if (!record || s.phase !== 'follow' || s.time < record.duration + 0.22 || this.screen !== 'rolling')
       return;
     try {
+      const clip = this.clips.at(-1);
       if (this.lag) {
         if (!record.lag) throw new Error('比球记录缺失');
-        this.lag.result = record.lag;
-        this.lag.history.unshift(
-          `比球 ${this.lag.attempt}　${lagTitle(record.lag)}\n${lagSummary(record.lag)}`,
-        );
+        const result = recordLag(this.lag, record.lag);
+        if (clip) clip.result = result;
         s.install(record.final);
         this.route();
         return;
@@ -452,6 +463,7 @@ export class TableController {
       const before = this.game?.snapshot;
       const shooter = this.game?.turn;
       const text = this.game ? this.game.settle(record) : s.finish();
+      if (clip && text) clip.result = this.reports[0].result;
       if (shooter)
         this.run = shooter === 'player' ? Math.min(this.run, 0) - 1 : Math.max(this.run, 0) + 1;
       this.route(!!this.game?.breaking);
@@ -462,7 +474,7 @@ export class TableController {
           this.reaction = { line, time: 0 };
         }
       }
-      if (text) this.driver.notice(text, this.game ? 3650 : 2900);
+      if (text) this.announce(text, this.game ? 2900 : 2400);
     } catch (e) {
       this.fail(e);
     }

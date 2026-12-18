@@ -1,6 +1,6 @@
 # Corner Pocket · 街角台球馆
 
-**1.0.0 / 街角八球** · PC 键鼠 · 单机 · 默认对手马克
+**1.0.1 / 街角八球** · PC 键鼠 · 单机 · 默认对手马克
 
 用支持 WebGL 2 的桌面浏览器打开 **[CornerPocket.html](CornerPocket.html)**，不用安装、启动服务或联网。它内含游戏、3D 材质、五套骨骼角色、字体、物理 Worker、WASM、音样、三首音乐和许可。网页托管请用 `dist/`；开发用的 `index.html` 不是双击版。八球对抗首次触球后尝试自动保存到当前浏览器。刷新后可选择继续；练习台不会覆盖对抗存档。首次从 Git 检出后，请先按下文运行 `npm ci` 和 `npm run build` 生成离线版。
 
@@ -33,6 +33,7 @@
 
 ## 实装与边界
 
+- **[击球播报](docs/UI_BROADCASTS.md)**：停球后用球号图标和一句话告诉你发生了什么、接下来谁打。按 `H` 看全色、半色球图例；按住 `Tab` 查首碰、落袋和判罚，`P` 回放到球停稳才显示结果。
 - **争开球权**：[比球规则](src/game/lag.ts)单独结算。马克在玩家蓄力前选好力度，两球在同一物理时间轴上运动。越纵向中线、碰侧库或袋角、落袋、离台、未碰或多次碰远端底库都无效。平手或双方无效时重比；重新挑战从首局比球开始。
 - **排球**：正式对局每局按种子[重新排号](src/game/rack.ts)，黑八在第三排中央，两个底角一全一花。重开同一局不换号码；练习保持固定。旧版存档保留原本球阵，进入新一局再换成新球阵。
 - **对抗**：[控制器](src/game/controller.ts) 串联 [单杆输入](src/game/practice.ts)、[裁判](src/game/rules.ts) 和 [球权与选项](src/game/duel.ts)。开球进黑八不直接定胜负，开放台合法同进两组由出杆人选组；末颗本组球和黑八同进判负。仅黑八需要指袋。自由球允许重摆，开球区自由球需遵守开球线限制。训练台则不判胜负，母球落袋自动复位。更多判例见[本馆规则](docs/RULES_V01.md)，不是职业竞赛全套规则。双方可声明防守；退出不等于认输。连续六次无进球换手且同一方遇到重复目标球位会提议重摆；若继续，各再给三次上手机会，仍无进展再按原开球者重摆，不计比分。[僵局判定](src/game/stalemate.ts)是球馆自己的启发式规则。再来一局保留比分，重新挑战清零。
@@ -50,7 +51,7 @@
 - **点唱机**：首次交互后播放 Kevin MacLeod 的《George Street Shuffle》《C-Funk》《Hep Cats》（CC BY 4.0）。[播放器](src/game/jukebox.ts)仅使用一个媒体元素，按需加载、自动轮播，换台和再来一局不重启曲目。俯身及出杆时压低伴奏，失焦暂停。音量、开关与曲目保存在浏览器本地，存储受限时仅本次有效。
 - **音效**：[12 个录音片段](src/sounds/) 由 [Web Audio](src/game/audio.ts) 触发，球碰球有轻、中、重各两种，另有三档杆头以及碰库、散球、落袋。根据碰撞速度变化调音量，限制密集叠音。滚动声取自实录的两次碰撞之间，音量和音调跟随球速，声像按台面上各球的速度加权。另有[环境与滚动录音](src/foley/)共 8 份：[混音](src/game/mix.ts)控制低声交谈、木地板脚步与偶发的杯具轻响。瞄准和击球时压低人声，并停止触发脚步和杯具；音量可独立保存。来源与加工见[资源和署名](public/licenses/CREDITS.md)及游戏内 `H` → 音乐、录音与署名。
 - **音频兼容**：无 Web Audio 时改用浏览器媒体元素尝试播放音乐、碰撞和对白，保留静音、换曲、场景降音和失焦暂停，不提供空间声像、环境循环和滚动声。某些浏览器无法解码离线内联录音；优先使用 Chrome / Edge。
-- **测试口径**：`npm test` 运行 [设计契约](docs/spec/verify.mts)、[单杆回归](tests/first-shot.mjs)、[比赛与音样回归](tests/duel.mjs)、[开球权回归](tests/lag.mjs)、[音乐回归](tests/music.mjs)、[首碰标记回归](tests/contact.mjs)、[模型与关节回归](tests/characters.mjs)、[架杆与送杆回归](tests/stroke.mjs)、[绕台与跳过回归](tests/navigation.mjs)、[球馆回归](tests/hall.mjs)、[混音与环境录音回归](tests/mix.mjs)、[精调与一百杆回归](tests/precision.mjs)、[跟拍投影回归](tests/camera.mjs)、[战术与执行误差回归](tests/tactics.mjs)、[对白回归](tests/remarks.mjs)、[连续比赛回归](tests/series.mjs)、[恢复与损坏回归](tests/journal.mjs)、[回放回归](tests/replay.mjs)、[中断恢复回归](tests/recovery.mjs)和[随机排球回归](tests/rack.mjs)。稀有判例使用构造事件；另用真实 WASM 计算 10 局固定种子自对弈，逐杆检查摆球、指袋与胜负。脚本不代表玩家胜率、主观音色或硬件帧率。
+- **测试口径**：`npm test` 运行 [设计契约](docs/spec/verify.mts)、[单杆回归](tests/first-shot.mjs)、[比赛与音样回归](tests/duel.mjs)、[开球权回归](tests/lag.mjs)、[音乐回归](tests/music.mjs)、[首碰标记回归](tests/contact.mjs)、[播报回归](tests/broadcast.mjs)、[模型与关节回归](tests/characters.mjs)、[架杆与送杆回归](tests/stroke.mjs)、[绕台与跳过回归](tests/navigation.mjs)、[球馆回归](tests/hall.mjs)、[混音与环境录音回归](tests/mix.mjs)、[精调与一百杆回归](tests/precision.mjs)、[跟拍投影回归](tests/camera.mjs)、[战术与执行误差回归](tests/tactics.mjs)、[对白回归](tests/remarks.mjs)、[连续比赛回归](tests/series.mjs)、[恢复与损坏回归](tests/journal.mjs)、[回放回归](tests/replay.mjs)、[中断恢复回归](tests/recovery.mjs)和[随机排球回归](tests/rack.mjs)。稀有判例使用构造事件；另用真实 WASM 计算 10 局固定种子自对弈，逐杆检查摆球、指袋与胜负。脚本不代表玩家胜率、主观音色或硬件帧率。
 
 ## 开发与构建
 

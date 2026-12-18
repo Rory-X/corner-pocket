@@ -27,6 +27,9 @@ export class ReplayDeck {
   get count() {
     return this.list.length;
   }
+  get result() {
+    return this.record && this.time >= this.record.duration ? this.clip.result : undefined;
+  }
   get length() {
     return this.record ? this.record.duration + 0.15 : 0;
   }
@@ -67,7 +70,9 @@ export class ReplayDeck {
   }
   seek(t: number) {
     if (!this.record || !Number.isFinite(t)) return;
-    this.time = Math.max(0, Math.min(t, this.length));
+    // The range input rounds down to milliseconds even at its rightmost stop.
+    // Treat that stop as the end so Space restarts rather than playing 0.001 s.
+    this.time = t >= this.length - 0.001 ? this.length : Math.max(0, t);
     this.cursor = 0;
     this.playing = false;
     this.first = this.time === 0;

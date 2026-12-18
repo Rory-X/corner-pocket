@@ -15,20 +15,39 @@ import { MatchClient, WorkerFault } from './game/matchClient.ts';
 import { PoolAudio } from './game/audio.ts';
 import { TableController, type Mode } from './game/controller.ts';
 import { canPlace, choiceText } from './game/duel.ts';
-import { lagTitle, lagSummary } from './game/lag.ts';
+import { lagTitle, lagScore } from './game/lag.ts';
 import type { Point, Preview } from './game/types.ts';
+import { playerName, type Broadcast } from './game/broadcast.ts';
+import { appendBallIcons, renderResult } from './ui/ball-icons.ts';
 import type { View } from './render/stage.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('table'),
   game = $('game');
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
+appendBallIcons($('solidKey'), [1, 2, 3, 4, 5, 6, 7]);
+appendBallIcons($('stripeKey'), [9, 10, 11, 12, 13, 14, 15]);
+appendBallIcons($('cueKey'), [0], true);
+appendBallIcons($('eightKey'), [8], true);
+
 let noticeTimer = 0;
-function notice(text: string, ms = 2800) {
-  $('notice').textContent = text;
-  $('notice').hidden = false;
+function hideNotice() {
   clearTimeout(noticeTimer);
-  noticeTimer = window.setTimeout(() => ($('notice').hidden = true), ms);
+  const target = $('notice');
+  target.hidden = true;
+  target.className = '';
+  target.replaceChildren();
+}
+function notice(message: string | Broadcast, ms = 2800) {
+  const target = $('notice');
+  hideNotice();
+  if (typeof message === 'string') target.textContent = message;
+  else {
+    target.className = `broadcast broadcast--${message.tone}`;
+    renderResult(target, message, true);
+  }
+  target.hidden = false;
+  noticeTimer = window.setTimeout(hideNotice, ms);
 }
 function fail(error: unknown) {
   $('loading').hidden = false;
@@ -43,11 +62,21 @@ function button(title: string, fn: () => void) {
   b.onclick = fn;
   return b;
 }
-function question(tag: string, title: string, body: string, answers: HTMLButtonElement[]) {
+function question(
+  tag: string,
+  title: string,
+  body: string,
+  answers: HTMLButtonElement[],
+  balls: number[] = [],
+) {
+  hideNotice();
   $('ruling').classList.remove('lagResult');
   $('rulingTag').textContent = tag;
   $('rulingTitle').textContent = title;
-  $('rulingBody').textContent = body;
+  const message = $('rulingBody');
+  message.replaceChildren();
+  appendBallIcons(message, balls);
+  message.append(body);
   $('answers').replaceChildren(...answers);
   $('ruling').hidden = false;
   answers[0]?.focus({ preventScroll: true });
@@ -126,10 +155,12 @@ async function boot() {
       stage.balls.rest(balls, reset);
     },
     begin: (record) => {
+      hideNotice();
       cameras.reset();
       stage.balls.begin(record);
     },
     notice,
+    broadcast: notice,
     unlock,
   });
   const session = match.stroke;
@@ -153,6 +184,7 @@ async function boot() {
     unlock();
     paused = false;
     $('veil').hidden = true;
+    hideNotice();
     review.start(cameras.enabled);
   }
   $('watchReplay').onclick = replay;
@@ -167,13 +199,20 @@ async function boot() {
       historyRevision = match.revision;
       $('history').querySelector('h2')!.textContent = match.game ? match.scoreText : '本桌记录';
       const list = $('history').querySelector('ol')!;
-      list.replaceChildren(
-        ...(match.history.length ? match.history : ['本桌还没有出杆']).map((text) => {
-          const item = document.createElement('li');
-          item.textContent = text;
-          return item;
-        }),
-      );
+      const rows = match.reports.map(({ text, result, icons }) => {
+        const item = document.createElement('li');
+        const copy = document.createElement('span');
+        copy.textContent = text;
+        appendBallIcons(item, icons ?? result.balls, true);
+        item.append(copy);
+        return item;
+      });
+      if (!rows.length) {
+        const empty = document.createElement('li');
+        empty.textContent = '本桌还没有出杆';
+        rows.push(empty);
+      }
+      list.replaceChildren(...rows);
       $('history').scrollTop = 0;
     }
     $('history').hidden = !visible;
@@ -208,7 +247,8 @@ async function boot() {
     clearInput();
     layoutMenu(false);
     paused = confirming = false;
-    $('veil').hidden = $('ruling').hidden = $('notice').hidden = true;
+    $('veil').hidden = $('ruling').hidden = true;
+    hideNotice();
     offeringSave = false;
     if (name === 'duel' && !booting && saved) {
       try {
@@ -385,7 +425,7 @@ async function boot() {
       return;
     }
     if (session.phase === 'aim' && prev === 'walk') {
-      if (!match.game || !match.game.shots) $('notice').hidden = true;
+      hideNotice();
       captureMouse();
     }
     if (session.phase === 'walk') unlock();
@@ -817,11 +857,16 @@ async function boot() {
       return;
     }
     if (lag?.result) {
-      $('notice').hidden = true;
-      question('首局比球', lagTitle(lag.result), lagSummary(lag.result), [
+      question('首局比球', lagTitle(lag.result), '', [
         button(lag.result.winner ? '开始第一局' : '重新比球', advanceLag),
       ]);
       $('ruling').classList.add('lagResult');
+      for (const actor of ['player', 'npc'] as const) {
+        const score = document.createElement('span');
+        appendBallIcons(score, [actor === 'player' ? 0 : 16]);
+        score.append(`${playerName(actor)} ${lagScore(lag.result[actor])}`);
+        $('rulingBody').append(score);
+      }
       return;
     }
     if (!g) return;
@@ -835,36 +880,41 @@ async function boot() {
       actions.hidden = false;
       return bar;
     };
+    const result = g.lastBroadcast;
     if (match.screen === 'deadlock') {
-      $('notice').hidden = true;
       question(
         match.scoreText,
         '马克提议重摆',
-        `${g.last.split('\n')[0]}\n连续六次上手没有进球，目标球位置重复。重摆不计胜负，仍由${g.opener === 'player' ? '你' : '马克'}开球。`,
+        `${result.tone === 'foul' ? result.event + '。' : ''}连续六次上手未进球，球位重复。重摆不计胜负，由${playerName(g.opener)}开球。`,
         [
           button('同意重摆', () => match.resolveStall(true)),
           button('各再打三次', () => match.resolveStall(false)),
         ],
+        result.balls,
       );
-    } else if (match.screen === 'end') {
-      $('notice').hidden = true;
+    } else if (match.screen === 'end' && g.winner) {
       question(
         `${match.scoreText}　/　${g.shots} 杆`,
-        g.action,
-        `${g.last}\n下一局由${g.winner === 'player' ? '你' : '马克'}开球`,
+        result.next ?? g.action,
+        `${result.event}，下一局由${playerName(g.winner)}开球`,
         [
           button('再来一局', () => match.rematch()),
           button('重新挑战', () => reset('duel')),
           button('返回练习台', () => reset('drill')),
         ],
+        result.balls,
       );
     } else if (match.screen === 'choose' && g.pending) {
-      $('notice').hidden = true;
       question(
-        'TABLE 01　/　轮到你选择',
-        g.pending.title,
-        g.last.split('\n')[0],
-        g.pending.options.map((choice) => button(choiceText[choice], () => match.choose(choice))),
+        'TABLE 01',
+        result.next ?? g.pending.title,
+        result.event,
+        g.pending.options.map((choice) => {
+          const option = button(choiceText[choice], () => match.choose(choice));
+          if (choice === 'solid' || choice === 'stripe') option.dataset.group = choice;
+          return option;
+        }),
+        result.balls,
       );
     } else if (state === 'place') {
       const bar = tip(

@@ -1,4 +1,16 @@
 import { clearStall, checkStall } from './stalemate.ts';
+import {
+  choiceBroadcast,
+  groupLine,
+  nextAction,
+  playerName,
+  reason,
+  reportIcons,
+  shortBroadcast,
+  shotFacts,
+  type Broadcast,
+  type Report,
+} from './broadcast.ts';
 import { pockets, type Group, type Pocket } from './contract.ts';
 import { decide, groupOf } from './rules.ts';
 import { R, POCKET_NAMES } from './constants.ts';
@@ -39,19 +51,7 @@ export type Plan = { safety?: boolean; shot: Shot; place?: Point; called?: Pocke
 export type Result = Pick<Playback, 'events' | 'final' | 'crossedHead'>;
 export const rival = (p: Player): Player => (p === 'player' ? 'npc' : 'player');
 export const other = (g: Group): Group => (g === 'solid' ? 'stripe' : 'solid');
-const groupName = (g: Group) => (g === 'solid' ? '全色' : '花色');
 const name = (actor: Player) => (actor === 'player' ? '你' : '马克');
-const reason: Record<string, string> = {
-  scratch: '母球落袋或离台',
-  'off-table': '目标球离台',
-  'behind-line': '母球未先越过开球线',
-  miss: '未碰到目标球',
-  'wrong-first': '首碰错误',
-  'no-rail': '碰球后未进袋也未碰库',
-  'early-eight': '提前打进黑八',
-  'eight-off': '黑八离台',
-  'wrong-pocket': '黑八进错球袋',
-};
 export const onEight = (group: Group | null, balls: Ball[]) =>
   !!group && !balls.some((b) => groupOf(b.id) === group);
 export function canPlace(balls: Ball[], p: Point, area: Hand) {
@@ -122,8 +122,14 @@ export class Duel {
   stall = clearStall();
   safety = false;
   shots = 0;
-  history: string[] = [];
+  reports: Report[] = [];
   last = '';
+  get history() {
+    return this.reports.map((row) => row.text);
+  }
+  get lastBroadcast() {
+    return this.reports[0]?.result;
+  }
   constructor(rack: Ball[], first: Player = 'player', seed = 1) {
     this.rack = rack.map((b) => ({ ...b }));
     this.balls = this.rack.slice();
@@ -150,7 +156,12 @@ export class Duel {
     if (!this.headSpotOptions.includes(id)) throw new Error('当前不能申请复位这颗球');
     this.balls = spot(this.balls, id);
     this.respotted = true;
-    return this.log(`${name(this.turn)}申请复位 ${id} 号球　·　开球区自由球`);
+    return this.log(`${name(this.turn)}申请复位 ${id} 号球　·　开球区自由球`, {
+      tone: 'info',
+      balls: [id],
+      event: '目标球已复位',
+      next: '开球区自由球',
+    });
   }
   get mayDefend() {
     return !!this.group && this.ready && !this.breaking && !onEight(this.group, this.balls);
@@ -168,7 +179,12 @@ export class Duel {
     this.hand = null;
     this.called = undefined;
     this.placed = false;
-    return this.log(`${name(who)}认输　·　${this.action}`);
+    return this.log(`${name(who)}认输　·　${this.action}`, {
+      tone: 'info',
+      balls: [],
+      event: `${playerName(who)}认输`,
+      next: `${playerName(this.winner)}赢得本局`,
+    });
   }
   private rerack(first: Player) {
     this.turn = this.opener = first;
@@ -187,11 +203,21 @@ export class Duel {
     if (!this.stall.offer || this.winner || this.pending) throw Error('当前没有僵局提议');
     if (accept) {
       this.rerack(this.opener);
-      return this.log(`双方同意重摆，不计胜负　·　${this.action}`);
+      return this.log(`双方同意重摆，不计胜负　·　${this.action}`, {
+        tone: 'info',
+        balls: [],
+        event: '双方同意重摆',
+        next: nextAction(this),
+      });
     }
     this.stall.offer = false;
     this.stall.extra = 6;
-    return this.log(`继续本局，双方各有三次上手机会　·　${this.action}`);
+    return this.log(`继续本局，双方各有三次上手机会　·　${this.action}`, {
+      tone: 'info',
+      balls: [],
+      event: '双方各再打三次',
+      next: nextAction(this),
+    });
   }
   get needsCall() {
     return onEight(this.group, this.balls) && !this.called;
@@ -221,14 +247,14 @@ export class Duel {
     if (this.needsCall) return '请为黑八指定球袋';
     return `${name(this.turn)}${this.breaking ? '开球' : '击球'}`;
   }
-  private log(message: string) {
-    this.history.unshift(`第 ${this.shots} 杆　${message}`);
+  private log(message: string, result: Broadcast, icons?: number[]) {
+    this.reports.unshift({ text: `第 ${this.shots} 杆　${message}`, result, icons });
     this.last = message;
     return message;
   }
   private assign(group: Group) {
     this.playerGroup = this.turn === 'player' ? group : other(group);
-    return `你打${groupName(this.playerGroup)}，马克打${groupName(other(this.playerGroup))}`;
+    return groupLine(this.playerGroup, '你');
   }
   private offerIfEmpty() {
     if (this.playerGroup || this.pending || this.winner || this.breaking) return;
@@ -297,7 +323,7 @@ export class Duel {
         break;
     }
     this.offerIfEmpty();
-    return this.log(`${text}　·　${this.action}`);
+    return this.log(`${text}　·　${this.action}`, choiceBroadcast(this, option));
   }
   settle(outcome: Result) {
     if (!this.ready) throw new Error('还有待完成的台面选择');
@@ -306,25 +332,11 @@ export class Duel {
       next = rival(shooter);
     const decision = judge(pre, outcome);
     if (decision.action === 'must-call' || decision.action === 'wait') throw new Error('本杆尚不能结算');
-    const { events } = outcome;
-    const first = events.find((e) => e.kind === 'hit' && (!e.a || !e.b));
-    const hits = new Set(
-      events.flatMap((e) =>
-        e.kind === 'hit' && e.batch === first?.batch && (!e.a || !e.b) ? [e.a || e.b] : [],
-      ),
-    );
-    const dropped = events.flatMap((e) => (e.kind === 'down' && e.ball ? [e.ball] : []));
-    const facts = [
-      `${name(shooter)}${hits.size ? '首碰 ' + [...hits].join('、') + ' 号球' : '未碰到目标球'}`,
-    ];
-    const ordinary = dropped.filter((id) => id !== 8);
-    if (ordinary.length) facts.push(ordinary.join('、') + ' 号入袋');
+    const shot = shotFacts(outcome.events);
+    const facts = [`${name(shooter)}${shot.contact}`];
     if (pre.safety) facts.unshift('已声明防守');
     if (pre.called) facts.push(`指定${POCKET_NAMES[pre.called]}`);
-    const eight = events.find((e) => e.kind === 'down' && e.ball === 8);
-    if (eight?.kind === 'down') facts.push(`黑八进${POCKET_NAMES[eight.pocket]}`);
-    const off = events.flatMap((e) => (e.kind === 'off' && e.ball ? [e.ball] : []));
-    if (off.length) facts.push(`${off.join('、')} 号离台`);
+    facts.push(...shot.details);
     const actions: string[] = [];
     this.shots++;
     this.safety = false;
@@ -392,7 +404,7 @@ export class Duel {
       this.stall,
       pre,
       this.snapshot,
-      !!(this.winner || this.pending || dropped.length || off.length),
+      !!(this.winner || this.pending || shot.dropped.length || shot.off.length),
     );
     if (stall === 'clear') this.stall = clearStall();
     else if (stall === 'reset') {
@@ -404,6 +416,7 @@ export class Duel {
       actions.push(
         this.turn === 'player' ? this.pending.title : `${this.pending.title.split('，')[0]}，由马克选择`,
       );
-    return this.log(`${facts.join(' · ')}\n${actions.join(' · ')}`);
+    const result = shortBroadcast(this, decision, shot, !!pre.safety);
+    return this.log(`${facts.join(' · ')}\n${actions.join(' · ')}`, result, reportIcons(shot, result));
   }
 }

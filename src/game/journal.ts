@@ -1,6 +1,7 @@
+import type { Broadcast } from './broadcast.ts';
 import { Duel, type Choice, type Player } from './duel.ts';
 import { clubRack } from './rack.ts';
-import { startLag, lagTitle, lagSummary, lagLayout, type LagSession } from './lag.ts';
+import { startLag, recordLag, lagLayout, type LagSession } from './lag.ts';
 import { afterShot } from './remarks.ts';
 import type { Shot, Point, Pocket, Playback, Setup, Ball } from './types.ts';
 
@@ -46,6 +47,7 @@ export type Clip = {
   mark?: Shot;
   breaking?: boolean;
   turns?: Float32Array;
+  result?: Broadcast; // Derived at rest, never serialized into the journal.
 };
 // Preserve only final quaternion deltas for restoring the painted numbers. In
 // storage these are reconstructed from the shot, never trusted as input.
@@ -253,14 +255,13 @@ export async function restore(data: string, setup: Setup, engine: ReplayEngine) 
         const result = await playClip(clip, engine);
         check(result.lag);
         clips.push(clip);
-        lag.result = result.lag;
+        clip.result = recordLag(lag, result.lag);
         lagBalls = result.final;
-        lag.history.unshift(`比球 ${lag.attempt}　${lagTitle(lag.result)}\n${lagSummary(lag.result)}`);
       } else {
         check(entry.op === 'continue' && lag.result);
         if (lag.result.winner) {
           game = openRack(setup, book, lag.result.winner);
-          game.history.push(...lag.history);
+          game.reports.push(...lag.reports);
           lag = null;
         } else {
           lag = startLag(lag.seed, lag);
@@ -328,6 +329,7 @@ export async function restore(data: string, setup: Setup, engine: ReplayEngine) 
         clip.turns = lastTurns(result);
         clips.push(clip);
         g.settle(result);
+        clip.result = g.lastBroadcast;
         run = before.player === 'player' ? Math.min(run, 0) - 1 : Math.max(run, 0) + 1;
         if (!g.stall.offer && !g.breaking && afterShot(before, g, result, run, lastRemark))
           lastRemark = g.shots;

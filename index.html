@@ -95,7 +95,7 @@
         <div id="answers"></div>
       </section>
       <aside id="defending" hidden>本杆防守　·　Q 取消</aside>
-      <div id="notice" role="status" hidden></div>
+      <div id="notice" role="status" aria-atomic="true" hidden></div>
       <aside id="history" hidden>
         <h2>本桌记录</h2>
         <ol></ol>
@@ -137,7 +137,7 @@
         </div>
       </footer>
       <section id="reviewDeck" hidden aria-label="逐杆回放">
-        <div class="reviewTitle"><span id="clipStatus" role="status">回放</span><strong id="clipName"></strong></div>
+        <div class="reviewTitle"><span id="clipStatus" role="status">回放</span><strong id="clipName"></strong><span id="clipResult" hidden></span></div>
         <div class="reviewTools">
           <button id="previousClip" title="上一杆 (A)" aria-label="上一杆">‹</button>
           <button id="replayToggle" title="播放或暂停 (空格)">播放</button>
@@ -190,6 +190,11 @@
           </section>
           <label id="cameraOption" hidden><span>击球后自动跟拍</span><input type="checkbox" id="autoCamera" /></label>
           <div id="instructions">
+            <div id="ballKey" aria-label="球号图例">
+              <div id="solidKey">全色球</div>
+              <div id="stripeKey">半色球（花色）</div>
+              <div><span id="cueKey">母球</span><span id="eightKey">黑八</span></div>
+            </div>
             <p>
               走到母球后方，右键俯身。白色光道和虚影表示母球经过的宽度及首碰位置。金圈标出预计首碰的球，不代表击球合法。短光道只提示目标球的初始方向。
             </p>

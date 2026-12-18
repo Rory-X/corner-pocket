@@ -1,3 +1,4 @@
+import { renderResult } from './ui/ball-icons.ts';
 import type { PoolAudio } from './game/audio.ts';
 import type { TableController } from './game/controller.ts';
 import type { ReplayEngine } from './game/journal.ts';
@@ -24,8 +25,18 @@ export function reviewDesk(
     angle = $<HTMLButtonElement>('clipAngle');
   let restore: ReturnType<typeof stage.balls.capture> = [];
   let shown: Playback | null = null;
+  const result = $('clipResult');
+  let shownResult: typeof deck.result;
+  function renderOutcome() {
+    if (shownResult === deck.result) return;
+    shownResult = deck.result;
+    result.hidden = !shownResult;
+    if (shownResult) renderResult(result, shownResult);
+    else result.replaceChildren();
+  }
   function repaint() {
     if (!deck.active) return;
+    renderOutcome();
     $('clipName').textContent = deck.clip.title;
     $('clipStatus').textContent = deck.loading ? '正在复核…' : deck.error || '回放';
     back.disabled = deck.index === 0;
@@ -39,6 +50,7 @@ export function reviewDesk(
   }
   function close() {
     deck.close();
+    renderOutcome();
     audio.stop();
     shown = null;
     stage.balls.rest(match.stroke.balls);
@@ -96,6 +108,7 @@ export function reviewDesk(
       dt = 0;
     }
     const run = deck.advance(dt);
+    renderOutcome();
     if (run) {
       if (run.strike)
         audio.strike(clip.shot.power, clip.mark ? -0.51 : clip.balls[0].x * 0.55, clip.mark?.power);

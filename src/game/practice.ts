@@ -1,13 +1,7 @@
 import { moveTip } from './aim.ts';
+import { practiceBroadcast, reportIcons, shotFacts, type Report } from './broadcast.ts';
 import { createStroke, powerAt, type Aim } from './contract.ts';
-import {
-  previewPower,
-  POCKET_NAMES,
-  respot,
-  start,
-  straightStart,
-  layout as layoutOf,
-} from './constants.ts';
+import { previewPower, respot, start, straightStart, layout as layoutOf } from './constants.ts';
 import type { Ball, Layout, Playback, Point, Preview, Setup, Shot } from './types.ts';
 
 export type Phase = 'walk' | 'aim' | 'charging' | 'stroke' | 'follow';
@@ -51,7 +45,10 @@ export class Practice {
   record: Playback | null = null;
   time = 0;
   cursor = 0;
-  history: string[] = [];
+  reports: Report[] = [];
+  get history() {
+    return this.reports.map((row) => row.text);
+  }
   constructor(setup: Setup) {
     this.rack = setup.rack;
     this.balls = layoutOf(this.layout, this.rack);
@@ -84,7 +81,7 @@ export class Practice {
     this.look = this.tilt = 0;
     this.aim = centred();
     this.balls = layoutOf(name, this.rack);
-    this.history = [];
+    this.reports = [];
   }
   // Install the adjudicated table, invalidating every previous preview / submission.
   install(balls: Ball[]) {
@@ -297,28 +294,21 @@ export class Practice {
   finish() {
     if (!this.record || this.phase !== 'follow' || this.time < this.record.duration) return;
     const { events, final } = this.record;
-    const hit = events.find((e) => e.kind === 'hit' && (e.a === 0 || e.b === 0));
-    const sunk = events.flatMap((e) =>
-      e.kind === 'down' && e.ball ? [`${e.ball} 号球进${POCKET_NAMES[e.pocket]}`] : [],
-    );
+    const facts = shotFacts(events);
     const scratch = !final.some((b) => b.id === 0);
-    const rails = events.filter((e) => e.kind === 'rail').length;
-    const first = events.flatMap((e) =>
-      e.kind === 'hit' && (e.a === 0 || e.b === 0) && e.batch === hit?.batch ? [e.a || e.b] : [],
-    );
-    const fact = hit?.kind === 'hit' ? `首碰 ${[...new Set(first)].join('、')} 号球` : '未碰到目标球';
-    const result = [fact, ...sunk];
-    for (const e of events) {
-      if (e.kind === 'off' && e.ball) result.push(`${e.ball} 号球离台`);
-      if (e.kind === 'down' && !e.ball) result.push(`母球进${POCKET_NAMES[e.pocket]}，已复位`);
-      if (e.kind === 'off' && !e.ball) result.push('母球离台，已复位');
-    }
-    if (!sunk.length && !scratch && rails) result.push(`碰库 ${rails} 次`);
     this.balls = scratch ? respot(final, 0) : final;
-    if (this.balls.length === 1) result.push('已清台，按 R 重新摆球');
-    const text = result.join('  ·  ');
-    this.history.unshift(`第 ${++this.nextShot} 杆　${text}`);
-    this.history.length = Math.min(6, this.history.length);
+    const cleared = this.balls.length === 1;
+    const details = [facts.contact, ...facts.details];
+    if (scratch) details.push('母球已复位');
+    if (cleared) details.push('已清台，按 R 重新摆球');
+    const text = details.join('  ·  ');
+    const result = practiceBroadcast(facts, cleared);
+    this.reports.unshift({
+      text: `第 ${++this.nextShot} 杆　${text}`,
+      result,
+      icons: reportIcons(facts, result),
+    });
+    this.reports.length = Math.min(6, this.reports.length);
     this.phase = 'walk';
     this.record = null;
     this.preview = null;
