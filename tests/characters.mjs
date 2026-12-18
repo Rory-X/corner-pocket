@@ -528,16 +528,44 @@ for (const actor of ['mark', 'player']) {
       }
       // Use the actual morphed camera mesh, not its neutral position buffer.
       let near = 1,
-        floor = 1;
-      for (const mesh of hand.children)
+        floor = 1,
+        triangleNear = 1;
+      const a = v(),
+        b = v(),
+        c = v(),
+        radialEdge = (p, q) => {
+          const dx = q.x - p.x,
+            dy = q.y - p.y,
+            length = dx * dx + dy * dy,
+            t = length > 1e-12 ? T.MathUtils.clamp(-(p.x * dx + p.y * dy) / length, 0, 1) : 0;
+          return Math.hypot(p.x + t * dx, p.y + t * dy);
+        };
+      for (const mesh of hand.children) {
         for (let j = 0; j < mesh.geometry.attributes.position.count; j++) {
           mesh.getVertexPosition(j, point).applyMatrix4(mesh.matrixWorld);
           floor = Math.min(floor, point.y);
           point.sub(axis.position).applyAxisAngle(X, elevation);
           near = Math.min(near, Math.hypot(point.x, point.y));
         }
+        const index = mesh.geometry.index;
+        for (let j = 0; j < index.count; j += 3) {
+          const read = (target, vertexIndex) => {
+            mesh.getVertexPosition(vertexIndex, target).applyMatrix4(mesh.matrixWorld);
+            target.sub(axis.position).applyAxisAngle(X, elevation);
+            return target;
+          };
+          read(a, index.getX(j));
+          read(b, index.getX(j + 1));
+          read(c, index.getX(j + 2));
+          const zMin = Math.min(a.z, b.z, c.z),
+            zMax = Math.max(a.z, b.z, c.z);
+          if (zMax >= -0.02 && zMin <= 0.76)
+            triangleNear = Math.min(triangleNear, radialEdge(a, b), radialEdge(b, c), radialEdge(c, a));
+        }
+      }
       closest = Math.min(near, closest);
       assert.ok(near > 0.007 && near < 0.0105, `camera bridge ${near}`);
+      assert.ok(triangleNear > 0.0067, `bridge triangle crosses cue ${triangleNear}`);
       assert.ok(floor >= -0.0002 && floor < 0.0015, `camera hand height ${floor}`);
       assert.equal(hand.scale.y, 1);
     }
