@@ -22,7 +22,7 @@ async function patron(who: Patron, room: Parent, f: Finishes) {
     const mat = o.material as T.MeshStandardMaterial;
     if (mat.name === 'uniform') mat.color.multiplyScalar(0.8);
     if (mat.name === 'hair') {
-      mat.alphaToCoverage = true;
+      mat.alphaToCoverage = false;
       mat.alphaTest = 0.49;
       mat.color.setHex(0x986547);
       mat.roughness = 1;

@@ -38,7 +38,7 @@ function clearance(
     const localX = dx * sy - dy * sx - tipX,
       localZ = -dx * sx - dy * sy - z;
     // The brass foot spans 84 mm, while the palm sits left of the shaft.
-    const x = Math.max(0, Math.abs(localX + (rest ? 0 : 0.045)) - (rest ? 0.048 : 0.065));
+    const x = Math.max(0, Math.abs(localX + (rest ? 0 : 0.065)) - (rest ? 0.048 : 0.065));
     const y = Math.max(0, Math.abs(localZ) - (rest ? 0.008 : 0.091));
     free = Math.min(free, Math.hypot(x, y) - R - 0.006);
   }
@@ -135,9 +135,12 @@ export function planSupport(
   const gap = height - base;
   // For a low rail shot the shaft runs next to the index finger. For a high
   // bridge, lift the wrist rather than stretching the fingers vertically.
-  const side = rail ? -0.027 - clamp(0.135 - z, 0, 0.021) : 0;
   const tilt = clamp((gap - 0.047) / 0.079, 0, 0.84);
   const scale = clamp((gap - 0.082 * Math.sin(tilt)) / (0.039 * Math.cos(tilt)), 0.57, 1.22);
+  // Roll the V out to the side when playing low. On a full-body shot the
+  // wrist cannot compress below its anatomical minimum, unlike the cutaway.
+  const palm = npc ? 0.0265 - 0.008 * clamp((gap - 0.034) / 0.008, 0, 1) : 0.0305 - 0.0112 * scale;
+  const side = rail ? -0.027 - clamp(0.135 - z, 0, 0.021) : rest ? 0 : -palm;
   // Bound the rotating fingertips of both baked gloves (98 mm forward,
   // 40 mm below the V). At a high rail this is not the shaft centreline.
   const blocked = rail ? -clearance(white, balls, yaw, tip.x + side, z, false) : 0;

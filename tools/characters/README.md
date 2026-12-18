@@ -1,17 +1,34 @@
-# 角色美术与骨骼
+# 角色制作与复核 · 1.1
 
-`src/characters/player.glb` 和 `mark.glb` 是已入库的成品。正常运行、测试和打包不需要 Python、Blender、源贴图或远程模型服务。两人各有一套 53 关节骨骼；体型、发型、脸、服装与鞋不同。玩家为 29,366 个三角形，马克为 39,900 个。两位主角的 GLB 各有一个内联缓冲区，包含 7 组材质、贴图、网格和反向绑定矩阵。单位为米，Y 朝上，人物朝 −Z。
+游戏从 [src/characters](../../src/characters/) 读取打包后的米制 GLB。运行、测试和发布不需要 Blender、Python、模型插件、远程服务或本地模型目录。每位主角只有一套骨架；模型朝 −Z，+Y 向上。角色属于原创街角球馆设定，基于 MakeHuman 社区的 CC0 图形数据改制，非照片扫描或其他游戏资产。
 
-另外三份背景模型各带 5 组材质，保留相同的骨架约定。店员 `host.glb` 为 5,771 个三角形，卡座客人 `regular.glb` 为 6,193 个，副桌球手 `visitor.glb` 为 6,699 个。它们使用不同的体型、衣着或发型，在 20 Hz 内按需更新背景动作，不影响球员的动画时钟。
+| 角色 | 近景三角形 | 关节 | 脸部形态键 | GLB 字节 |
+| --- | ---: | ---: | ---: | ---: |
+| 马克 | 89,077 | 55 | 30 | 4,460,188 |
+| 玩家 | 69,192 | 55 | 30 | 3,653,392 |
 
-## 重建（仅美术修改时）
+- **建模**：[build.py](build.py) 混合年龄、体型、颧骨、下颌、鼻部和颈部参数，用 MHCLO 重算拟合。去掉衣服下方的面，按四骨权重和 UV 缝拆点。[studio.py](studio.py) 沿切平面细分手、领口和上装，并保留接触地标；鼻梁、眼窝、额纹、胡须边界、鬓角和毛孔按两人不同的造型绘制。上衣保留布料明暗和缝线，帽、眼镜、手表见 [wardrobe.ts](../../src/render/wardrobe.ts)。
+- **材质**：两人各 9 种材质、11 张贴图。皮肤和衣物各有 2048 × 2048 的底色贴图与 1536 × 1536 的切线法线图，皮肤另有粗糙度图。[occlusion.py](occlusion.py) 在 Blender 离线后台对皮肤和衣物用 BVH 半球采样烘焙接触阴影。头身共用贴图及切缝法线；只在脸、眉、睫毛、牙齿写入相应的稀疏形态键，眼球单独绑定两个关节。远景复用骨架、贴图、顶点，切回细分前的手和衣物索引，不渲染牙齿和睫毛。以眼到头骨的距离 `3.48 / 3.06 m` 做切换滞回，减少来回闪动。
+- **表演**：[performance.py](performance.py) 在 Blender 给 23 条控制曲线打关键帧，生成 [motion.ts](../../src/game/motion.ts)。这些是动作节奏，**不是 23 条全身动捕**。动画将步态、重心、观察、俯身、运杆、停顿、收杆、情绪等组合，再由 [rig.ts](../../src/render/rig.ts) 逐帧对具体球位重定向。脚由 [footwork.ts](../../src/render/footwork.ts) 在世界坐标锁定；若是跳过走位或切到另一个球位则重置。左手位置和握把的回拉量跟随原有物理轴线，不修改击球输入。
+- **近景手**：[bridge.ts](../../src/render/bridge.ts) 从各自真人比例模型一次提取手臂、遮蔽顶点色、指甲区和肌腱，在镜头近景增加手套纹理、缝线和表盘。常规出杆使用全身，贴库和特殊球位沿用手部特写或架杆器，不假造不可达的整人伸展动作。
+- **对白**：[voice.py](voice.py) 从本地 16 条马克录音提取低、中、高频能量，采样率 25 Hz，每帧 3 个 4 位值；[expression.ts](../../src/render/expression.ts) 对齐配音播放速率与启动延时，叠加唇形、左右眉眼、眨眼、颌部和微笑。音量不影响口型。没有运行时麦克风输入或音素识别。自动跟拍开启、未要求减少动态效果时，在回合间允许短暂反应近景，走位、瞄准、指袋或回看优先。
+- **背景**：店员 `host.glb`、卡座 `regular.glb` 和副桌 `visitor.glb` 保留原来的 53 关节、5 种材质、5,771 / 6,193 / 6,699 个三角形，按视锥及 20 Hz 限频更新。
 
-在仓库根目录使用 Python 3.12、NumPy 1.26 和 PATH 中的 FFmpeg、Node 24。先按项目说明安装锁定的 Three.js，背景网格会由 [lod.mjs](lod.mjs) 调用 Three.js 内附的 MeshoptSimplifier 按位置与 UV 简化。首次运行 `python tools/characters/build.py --fetch` 会按 [来源清单](sources.json) 下载约 281 MB 的 MakeHuman / MPFB2 CC0 图形数据到 `.scratch/model`，逐项校验 SHA-256。只读取压缩包中的指定文件，不执行第三方插件。已有本地缓存时用 `python tools/characters/build.py`，仅需背景角色时增加 `--background`。成品的 JPEG / PNG 压缩结果可能随 FFmpeg 版本变化。源资产和许可见[署名](../../public/licenses/CREDITS.md)。
+## 仅修改美术时重建
 
-[构建脚本](build.py) 混合体型、年龄与肌肉参数，以 MHCLO 顶点映射贴合服装和头发，裁剪被服装遮挡的面，转换坐标、计算法线并按 UV 拆点。每个顶点最多保留四根骨骼的权重，归一化到字节和 255。按主骨骼分类的手指和 `extras.tipOffset` 会用于[架杆手](../../src/render/bridge.ts)和[动作解算](../../src/render/rig.ts)。俱乐部印花、帽子、眼镜、腕表和手套由游戏绘制，不随 GLB 单独导出。
+在仓库根目录使用 Node 24、Python 3.12、NumPy、Pillow、FFmpeg 和 Blender 5.2 LTS。先按仓库说明 `npm ci`。`CP_BLENDER` 可以指定其他本机 Blender 程序路径。仅用内置 glTF 导入器；不执行下载包里的程序。首次运行 `python tools/characters/build.py --leads --fetch` 按 [来源清单](sources.json) 下载固定版数据到 `.scratch/model` 并逐项校验 SHA-256；约 281 MB。缓存完整时不加 `--fetch`，仅重做背景加 `--background` 代替 `--leads`。FFmpeg、Pillow、Blender 等版本会影响二进制产物。许可见 [署名](../../public/licenses/CREDITS.md)。
 
-## 验收
+```powershell
+$env:CP_BLENDER='E:\tools\Blender\blender-5.2.6-windows-x64\blender.exe'
+python.exe tools/characters/build.py --leads
+python.exe tools/characters/voice.py
+$bg=@('--background','--factory-startup','--disable-autoexec','--offline-mode','--python-exit-code','1','--python')
+Start-Process -FilePath $env:CP_BLENDER -WindowStyle Hidden -Wait -ArgumentList ($bg + 'tools/characters/performance.py')
+node.exe tools/characters/rehearsal.mjs
+Start-Process -FilePath $env:CP_BLENDER -WindowStyle Hidden -Wait -ArgumentList ($bg + 'tools/characters/workshop.py')
+node.exe tools/characters/viewer.mjs
+```
 
-- `node tests/characters.mjs`：检查 GLB 数据、绑定、距离与骨长、极限目标，以及常规站姿的手腕、袖口和膝盖间隙。Node 不解码图片，真实纹理和透明边缘需在 WebGL 中查看。
-- `npm run build`：托管版按地址加载；单文件版会校验五份 GLB 全量内联。运行时只读当前球位和球杆，姿态不能改变球路或判罚。
-- 试玩：首局比球观察两套手架，切换 `1` 对照站姿和俯身，轮到马克出杆时从侧面看左手与右手。特别留意贴库、密集球位和远台架杆，不将常规姿势抽样当作所有球位的防穿模保证。
+- [rehearsal.mjs](rehearsal.mjs) 采样真实运行时骨架和脸部控制器，另出编辑用 GLB；[workshop.py](workshop.py) 导入、保存、重开，比较 790 个关节点、4,740 项表情值和 158 次杆头位置。默认目录 `.scratch/rehearsal/workshop` 必须不存在，可在脚本参数后 `-- 新目录` 指定独立版本，**不覆盖已有工程**。Blender 时间轴为 60 fps，隔帧采样，标记处是不同原地动作的剪辑点。眼镜、帽、表、球杆可单独编辑。材质、手套为近似预览；游戏灯光、印花和镜头着色以 WebGL 为准。工作副本不会自动回写到游戏。
+- [viewer.mjs](viewer.mjs) 另外生成 `.scratch/rehearsal/CornerPocket-Cast.html`，与对局存档隔离。用实装球馆、角色和手部模块演示固定片段，球路由本项目 WASM 在打包时采样。切双人近景、走位、擦巧克、完整出杆、手部、贴库和马克的 16 句对白；可拖动环视、滚轮缩放、双击复位、暂停、半速和重播。验收台不会混进游戏加载预算或发行 ZIP。
+- [tests/characters.mjs](../../tests/characters.mjs) 用真实 GLB 检查贴图、形态键、双眼、脚锁、袖口、两只手的定位及代表性球位净空。Node 不解码图片；另在真实 WebGL 页面检查近景、口型、脚步、穿插和切镜。抽样通过不代表四肢在全部极端球位上都无穿模。

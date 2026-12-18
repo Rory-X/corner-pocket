@@ -3,21 +3,9 @@ import * as T from 'three';
 import playerUrl from '../characters/player.glb?url';
 import markUrl from '../characters/mark.glb?url';
 import { createRig, type Support } from './rig.ts';
-import {
-  batch,
-  box,
-  cyl,
-  fade,
-  flat,
-  group,
-  label,
-  rod,
-  sphere,
-  surface,
-  torus,
-  type Parent,
-} from './primitives.ts';
-import { cue } from './actors.ts';
+import { fade, flat, group, label, type Parent } from './primitives.ts';
+import { cap, glasses, wristwatch } from './wardrobe.ts';
+import { chalkBlock, cue } from './actors.ts';
 import { bakeBridge } from './bridge.ts';
 import type { Finishes } from './table.ts';
 
@@ -27,11 +15,18 @@ export async function loadActor(url: string) {
     import('three/addons/loaders/GLTFLoader.js'),
   ]);
   if (!res.ok) throw Error(String(res.status));
-  const model = (await new GLTFLoader().parseAsync(await res.arrayBuffer(), '')).scene;
+  const { scene: model, parser } = await new GLTFLoader().parseAsync(await res.arrayBuffer(), '');
+  const indices = new Map<string, T.BufferAttribute>();
+  const detail = model.children.find((n) => n.userData.distanceIndices)?.userData.distanceIndices;
+  if (detail)
+    for (const [name, id] of Object.entries(detail)) {
+      if (typeof id !== 'number') throw Error('角色远景数据损坏');
+      indices.set(name, await parser.getDependency('accessor', id));
+    }
   model.traverse((o) => {
     if (o instanceof T.SkinnedMesh && !o.material.map) throw new Error('角色纹理缺失');
   });
-  return { model, rig: createRig(model) };
+  return { model, rig: createRig(model), indices };
 }
 
 /** Load two self-contained actors, each with its own skeleton. A missing optional
@@ -39,9 +34,9 @@ export async function loadActor(url: string) {
 export async function loadPlayers() {
   async function load(url: string) {
     try {
-      const { model, rig } = await loadActor(url);
+      const { model, rig, indices } = await loadActor(url);
       const bridge = bakeBridge(model, rig);
-      return { model, rig, bridge };
+      return { model, rig, bridge, indices };
     } catch (e) {
       console.warn('角色模型加载失败，使用简化人物', e);
       return null;
@@ -51,72 +46,16 @@ export async function loadPlayers() {
   return { player, mark, fallback: player && mark ? null : await import('./tailor.ts') };
 }
 export type Cast = Awaited<ReturnType<typeof loadPlayers>>;
-function cap(head: Parent) {
-  const root = group(head, 0, 0.072, -0.007),
-    twill = surface(0x19272a, 0.89),
-    edge = surface(0x53615d, 0.77);
-  const dome = new T.Mesh(new T.SphereGeometry(1, 44, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), twill);
-  dome.position.y = 0.011;
-  dome.scale.set(0.092, 0.084, 0.117);
-  root.add(dome);
-  const band = cyl(root, twill, 0, -0.006, 0, 0.092, 0.039, 0.093, 48);
-  band.scale.z = 1.263;
-  const brim = sphere(root, twill, 0, -0.03, -0.112, 0.086, 0.006, 0.079, 32);
-  brim.rotation.x = -0.12;
-  const hem = torus(root, edge, 0, -0.023, 0, 0.093, 0.0015);
-  hem.scale.y = 1.262;
-  box(root, twill, 0, -0.017, 0.117, 0.068, 0.019, 0.004, 0.002);
-  box(root, edge, 0.018, -0.017, 0.12, 0.017, 0.014, 0.004, 0.002);
-  for (let i = 0; i < 6; i++) {
-    const theta = (i * Math.PI) / 3;
-    const arc = new T.CatmullRomCurve3(
-      Array.from({ length: 10 }, (_, j) => {
-        const a = (j * Math.PI) / 18;
-        return new T.Vector3(
-          0.0922 * Math.cos(theta) * Math.sin(a),
-          0.011 + 0.084 * Math.cos(a),
-          0.1174 * Math.sin(theta) * Math.sin(a),
-        );
-      }),
-    );
-    root.add(new T.Mesh(new T.TubeGeometry(arc, 13, 0.00085, 6, false), edge));
-  }
-  sphere(root, edge, 0, 0.095, 0, 0.007, 0.004, 0.007);
-  batch(root);
-}
-function glasses(head: Parent) {
-  const root = group(head, 0, 0.041, -0.111),
-    m = surface(0x261e17, 0.27, 0.43),
-    bronze = surface(0xd2a365, 0.4, 0.49);
-  const glass = new T.MeshStandardMaterial({
-    roughness: 0.16,
-    transparent: true,
-    opacity: 0.13,
-    color: 0x92a7a3,
-    depthWrite: false,
-  });
-  for (const sign of [-1, 1]) {
-    const side = group(root, sign * 0.036, 0.0, 0);
-    side.rotation.y = -sign * 0.214;
-    const rim = torus(side, m, 0, 0, 0, 0.026, 0.0019);
-    rim.rotation.x = 0;
-    rim.scale.set(1.12, 0.814, 1);
-    sphere(side, glass, 0, 0, 0, 0.0288, 0.0211, 0.0009);
-    rod(root, m, [sign * 0.063, 0.008, 0.006], [sign * 0.083, 0.009, 0.077], 0.0024);
-    rod(root, m, [sign * 0.083, 0.009, 0.077], [sign * 0.081, -0.004, 0.104], 0.0024);
-    sphere(root, bronze, sign * 0.065, 0.007, 0.006, 0.0028);
-  }
-  rod(root, m, [-0.009, 0.005, -0.004], [0.009, 0.005, -0.004], 0.0022);
-  batch(root);
-}
-
 // Project the screen print in bind space, before skinning: it stays on the
 // shoulder blades even while the spine bends, unlike a separate floating decal.
 function clubPrint(m: T.MeshStandardMaterial) {
-  const logo = label(512, 320, (c) => {
+  const logo = label(1024, 640, (c) => {
+    c.scale(2, 2);
     c.textAlign = 'center';
     c.fillStyle = c.strokeStyle = '#f7d296';
-    c.font = '112px Yellowtail';
+    c.font = '112px Yellowtail, Georgia';
+    c.lineWidth = 2.5;
+    c.strokeText('Corner', 255, 117);
     c.fillText('Corner', 255, 117);
     c.font = '600 36px "Barlow Condensed"';
     c.fillText('P O C K E T    C L U B', 256, 173);
@@ -139,12 +78,13 @@ function clubPrint(m: T.MeshStandardMaterial) {
         '#include <map_fragment>',
         `#include <map_fragment>
      vec2 printUV=(restPos.xy-vec2(0.,1.355))/vec2(.316,.198)+.5;
-     if(restPos.z>.022&&all(lessThan(abs(printUV-.5),vec2(.5)))){
-        vec4 art=texture2D(badge,printUV);diffuseColor.rgb=mix(diffuseColor.rgb,art.rgb,art.a*.91);
+     vec4 art=texture2D(badge,printUV);
+     if(restPos.z>.003&&all(lessThan(abs(printUV-.5),vec2(.5)))){
+        diffuseColor.rgb=mix(diffuseColor.rgb,art.rgb,art.a*.94);
      }`,
       );
   };
-  m.customProgramCacheKey = () => 'club-print-1';
+  m.customProgramCacheKey = () => 'club-print-2';
 }
 export function dressed(
   scene: Parent,
@@ -156,27 +96,106 @@ export function dressed(
     root = group(scene);
   root.name = player ? 'Club player' : 'Mark';
   root.add(model);
+  const levels: { mesh: T.SkinnedMesh; near: T.BufferGeometry; far: T.BufferGeometry }[] = [];
+  const features: T.SkinnedMesh[] = [];
   model.traverse((o) => {
     if (!(o instanceof T.SkinnedMesh)) return;
     o.frustumCulled = false;
     const m = o.material as T.MeshStandardMaterial;
+    const index = actor.indices.get(m.name);
+    if (index) {
+      const far = new T.BufferGeometry();
+      for (const k of Object.keys(o.geometry.attributes))
+        far.setAttribute(k, o.geometry.getAttribute(k));
+      far.setIndex(index);
+      levels.push({ mesh: o, near: o.geometry, far });
+    }
+    if (['lashes', 'teeth'].includes(m.name)) features.push(o);
     if (m.map) m.map.anisotropy = 4;
     if (player && m.name === 'uniform') clubPrint(m);
-    if (m.name === 'hair' || m.name === 'lashes' || m.name === 'brows') m.alphaToCoverage = true;
+    if (m.name === 'hair') {
+      m.onBeforeCompile = (s) => {
+        s.fragmentShader = s.fragmentShader.replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          float strand=vMapUv.x*3290.+12.*sin(vMapUv.y*17.);
+          float weave=(1.-smoothstep(.65,3.2,fwidth(strand)))*sin(strand);
+          diffuseColor.rgb*=1.+.29*weave;`,
+        );
+      };
+      m.customProgramCacheKey = () => 'short-crop-1';
+      m.alphaToCoverage = false;
+      m.alphaTest = 0.43;
+      m.roughness = 0.81;
+    }
+    if (m.name === 'brows' || m.name === 'lashes') {
+      m.transparent = true;
+      m.opacity = m.name === 'lashes' ? 0.53 : 0.74;
+      m.alphaTest = 0.08;
+      m.depthWrite = false;
+      m.color.setHex(0xb79985);
+    }
+    if (m.name === 'eyes') {
+      // A soft box reflection on the wet cornea. Keep the pupil dark, not
+      // emissive: the catchlight moves off-centre with a change of gaze.
+      m.onBeforeCompile = (s) => {
+        s.fragmentShader = s.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+          vec3 reflected=reflect(-normalize(vViewPosition),normal);
+          float light=pow(max(0.,dot(reflected,normalize(vec3(.27,.34,1.)))),54.);
+          float rim=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
+          vec2 iris=vMapUv-(vMapUv.x<.5?vec2(.292,.702):vec2(.704,.296));
+          float glint=1.-smoothstep(.004,.013,length(iris-vec2(.027,-.028)));
+          float ring=smoothstep(.087,.108,length(iris))*(1.-smoothstep(.108,.129,length(iris)));
+          outgoingLight*=1.-.29*ring;
+          outgoingLight+=vec3(.9,.96,1.)*(.68*light+.035*rim+.73*glint);
+          #include <opaque_fragment>`,
+        );
+      };
+      m.customProgramCacheKey = () => 'iris-1';
+    }
+    if (m.name === 'face') {
+      m.onBeforeCompile = (s) => {
+        s.uniforms.capShade = { value: player ? 1 : 0 };
+        s.vertexShader =
+          'varying vec3 bindHead;\n' +
+          s.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nbindHead=position;',
+          );
+        s.fragmentShader =
+          'varying vec3 bindHead; uniform float capShade;\n' +
+          s.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `
+            float depth=smoothstep(.059,.125,-bindHead.z);
+            float y=bindHead.y+abs(bindHead.x)*.235;
+            float brim=smoothstep(1.656,1.736,y)*depth;
+            float hairline=smoothstep(1.772,1.808,y)*depth;
+            outgoingLight*=mix(1.-.28*hairline,1.-.56*brim,capShade);
+            float fresnel=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+            outgoingLight+=diffuseColor.rgb*vec3(.072,.038,.022)*fresnel;
+            #include <opaque_fragment>`,
+          );
+      };
+      m.customProgramCacheKey = () => 'portrait-2';
+    }
   });
   const head = rig.bone('head');
   if (player) cap(head);
   else glasses(head);
   const stick = cue(root, f);
   const shade = flat(root, fade(0x110807, 0.83), 0, 0.006, 0, 0.91, 0.69);
-  const wrist = group(rig.bone('hand_l'));
-  const strap = cyl(wrist, f.leather, 0, 0, 0, 0.035, 0.026, 0.034);
-  strap.quaternion.setFromUnitVectors(
-    new T.Vector3(0, 1, 0),
-    rig.bone('middle_01_l').position.clone().normalize(),
+  const watch = wristwatch(rig.bone('hand_l'), f, false);
+  const back = rig.bone('middle_01_l').position.clone().normalize().negate();
+  const across = rig.bone('index_01_l').position.clone().sub(rig.bone('pinky_01_l').position);
+  const normal = back.clone().cross(across).normalize();
+  watch.quaternion.setFromRotationMatrix(
+    new T.Matrix4().makeBasis(normal.clone().cross(back), normal, back),
   );
-  const watch = cyl(wrist, f.bronze, -0.029, 0.009, -0.008, 0.014, 0.007);
-  watch.rotation.z = 1.27;
+  const chalk = chalkBlock(root, [0, 0, 0]);
+  const along = new T.Vector3(0, 0, 1);
   function animate(
     time: number,
     dt: number,
@@ -186,13 +205,37 @@ export function dressed(
     reaction?: Reaction | null,
   ) {
     if (!root.visible) return;
-    const grip = rig.pose(time, dt, walking, shot, glance, undefined, reaction);
+    const grip = rig.pose(time, dt, walking, shot, glance, undefined, reaction, root);
+    const performance = rig.performance;
     stick.visible = !shot;
-    shade.visible = !shot;
+    shade.visible = true;
+    shade.position.set(shot ? -0.247 : 0, 0.006, shot ? shot.depth + 0.36 : 0);
+    chalk.visible = !shot && performance.chalk > 0.17;
     if (!shot) {
-      stick.rotation.set(1.48, 0, 0.045);
-      stick.position.copy(grip).add(new T.Vector3(0, 0, -0.608).applyQuaternion(stick.quaternion));
+      stick.quaternion.setFromUnitVectors(along, performance.cueDirection);
+      stick.position.copy(grip).addScaledVector(performance.cueDirection, -0.608);
+      if (chalk.visible) {
+        chalk.rotation.set(0.56 + performance.rub * 0.45, 0.29 + performance.rub * 0.31, 0.82);
+        chalk.position.copy(performance.chalkPoint);
+        chalk.position.y -= 0.011;
+        chalk.scale.setScalar(T.MathUtils.smoothstep(performance.chalk, 0.17, 0.37));
+      }
     }
   }
-  return { root, animate };
+  let distant = false;
+  const headPos = new T.Vector3();
+  function detail(eye: T.Vector3) {
+    if (!root.visible) return;
+    const d = headPos
+      .copy(rig.position.get('head')!)
+      .applyQuaternion(root.quaternion)
+      .add(root.position)
+      .distanceTo(eye);
+    if (distant ? d < 3.06 : d > 3.48) {
+      distant = !distant;
+      for (const { mesh, near, far } of levels) mesh.geometry = distant ? far : near;
+      for (const mesh of features) mesh.visible = !distant;
+    }
+  }
+  return { root, animate, detail };
 }

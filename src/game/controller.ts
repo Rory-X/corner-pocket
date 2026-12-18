@@ -1,3 +1,4 @@
+import { motion } from './motion.ts';
 import {
   blank,
   openRack,
@@ -32,6 +33,24 @@ export type Screen =
   | 'end'
   | 'error'
   | 'rolling';
+/** Rehearse without touching the shot. The rack break retains two long
+ * warm-up sweeps even on an intentionally weak break. A soft positional
+ * shot gets one shorter check. Every path hands off at the same backstop. */
+export function rehearsalDraw({ power, yaw }: Shot, t: number, breaking = false) {
+  const change = 0.042 * Math.sin(4 * yaw + power * 6);
+  const soft = power < 0.23 && !breaking;
+  const peak = breaking ? 0.977 : 1.05 + change;
+  const first = breaking ? 0.467 : 0.57;
+  const warm =
+    0.024 +
+    (breaking ? 0.069 : 0.036 + 0.039 * power) * motion('feather', (t - first) / (peak - first)) +
+    (soft
+      ? 0
+      : (breaking ? 0.074 : 0.028 + 0.051 * power) * motion('feather', (t - peak) / (1.54 - peak)));
+  const start = soft ? 1.33 : 1.55;
+  return warm + (drawAt(power) - warm) * motion('drawBack', (t - start) / (2.045 - start));
+}
+
 export type Driver = {
   lag: (shot: Shot, mark: Shot) => Promise<Playback>;
   plan: (turn: Turn) => Promise<Plan>;
@@ -166,12 +185,8 @@ export class TableController {
     this.driver.broadcast(result, result.groups ? 3900 : ms);
   }
   get npcDraw() {
-    const t = this.elapsed;
     if (!this.plan || this.screen !== 'lining') return this.stroke.draw;
-    const warm =
-      0.024 + 0.068 * (0.5 - 0.5 * Math.cos(2 * Math.PI * Math.max(0, Math.min(2, (t - 0.42) / 0.54))));
-    const u = Math.min(1, Math.max(0, (t - 1.5) / 0.52));
-    return warm + (drawAt(this.plan.shot.power) - warm) * u * u * (3 - 2 * u);
+    return rehearsalDraw(this.plan.shot, this.elapsed, !!this.game?.breaking);
   }
   get lagDraw() {
     const lag = this.lag,

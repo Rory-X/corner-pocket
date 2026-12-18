@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Corner Pocket · 角色验收台</title>
+    <style>
+      /* inline */
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas aria-label="球馆角色实机预览，拖动环视，滚轮缩放"></canvas>
+      <header>
+        <div class="logo">Corner Pocket<span>SCREEN TEST　/　1.1</span></div>
+        <nav id="actors" aria-label="角色">
+          <button data-actor="mark" aria-pressed="true">马克</button
+          ><button data-actor="player" aria-pressed="false">主角</button>
+        </nav>
+      </header>
+      <div id="busy" role="status">正在装入球馆和角色…</div>
+      <footer hidden>
+        <div class="line">
+          <p id="legend"></p>
+          <span id="hint">拖动环视　·　滚轮缩放　·　双击复位</span>
+        </div>
+        <div class="rule"><i id="progress"></i></div>
+        <div class="controls">
+          <nav id="modes" aria-label="动作">
+            <button data-mode="portrait" aria-pressed="true">近景</button
+            ><button data-mode="walk">走位</button><button data-mode="chalk">擦巧克</button
+            ><button data-mode="shot">完整出杆</button><button data-mode="bridge">架杆手</button
+            ><button data-mode="rail">贴库</button><button data-mode="line">对白</button>
+          </nav>
+          <div id="tools">
+            <select id="lines" hidden aria-label="马克的对白"></select
+            ><button id="slower">1×</button><button id="pause">暂停</button
+            ><button id="repeat">重播</button>
+          </div>
+        </div>
+      </footer>
+    </main>
+    <script type="module">
+      /* entry */
+    </script>
+  </body>
+</html>

@@ -16,6 +16,8 @@ import zipfile
 
 import numpy as np
 
+import studio
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 CACHE = ROOT / '.scratch/model'
@@ -29,11 +31,18 @@ MORPHS = {
         'caucasian-male-young': .51, 'african-male-young': .32, 'asian-male-young': .17,
         'universal-male-young-maxmuscle-averageweight': .48,
         'universal-male-young-averagemuscle-maxweight': .09,
+        'head-square': .37, 'chin-prominent-incr': .27, 'nose-width2-incr': .29,
+        'l-cheek-bones-incr': .34, 'r-cheek-bones-incr': .29, 'neck-scale-horiz-incr': .16,
+        'mouth-dimples-in': .24, 'chin-width-incr': .25, 'nose-curve-convex': .16,
     },
     'mark': {
         'caucasian-male-young': .52, 'asian-male-young': .22, 'caucasian-male-old': .26,
         'universal-male-young-maxmuscle-averageweight': .24,
-        'universal-male-young-averagemuscle-maxweight': .26, 'head-age-incr': .23,
+        'universal-male-young-averagemuscle-maxweight': .26, 'head-age-incr': .38,
+        'head-rectangular': .48, 'nose-curve-convex': .48, 'nose-hump-incr': .27,
+        'chin-width-incr': .54, 'chin-cleft-incr': .56, 'chin-prominent-incr': .39,
+        'l-cheek-bones-incr': .37, 'r-cheek-bones-incr': .45, 'forehead-temple-decr': .22,
+        'l-cheek-inner-decr': .35, 'r-cheek-inner-decr': .29, 'neck-scale-horiz-incr': .36,
     },
 }
 
@@ -95,7 +104,7 @@ def parse_obj(raw, body=False):
     return np.array(vertices), np.array(uv), np.array(triangles), groups
 
 
-def fit(source, name, body, weights, deleted):
+def fit(source, name, body, weights, deleted, bindings=None):
     # MHCLO vertices are either direct vertex references or barycentric anchors
     # with an offset in the fitted character's measured coordinate system.
     obj = next(k for k in source.namelist() if k.endswith('/'+name+'.obj'))
@@ -115,9 +124,13 @@ def fit(source, name, body, weights, deleted):
         raise ValueError('Bad vertex map for '+name)
     if refs.shape[1] == 1:
         ix = refs[:,0].astype(int)
+        if bindings is not None:
+            bindings[name]=(ix[:,None], np.ones((len(ix),1,1)))
         return body[ix], uv, faces, weights[ix]
     ix = refs[:,:3].astype(int)
     coeff = refs[:,3:6,None]
+    if bindings is not None:
+        bindings[name]=(ix,coeff)
     pos = np.sum(body[ix]*coeff, axis=1) + refs[:,6:]*scale
     return pos, uv, faces, np.sum(weights[ix]*coeff, axis=1).clip(min=0)
 
@@ -133,7 +146,7 @@ def texture(source, path, width, alpha=False, filters=''):
 
 
 class GLB:
-    """One mesh, one shared skin, no code, network paths or external textures."""
+    """One shared skeleton, sparse face shapes, no code, network paths or external textures."""
     def __init__(self, actor, rig, joints, tails, origin, transform):
         self.background = actor in BACKGROUND
         self.binary = bytearray()
@@ -179,21 +192,47 @@ class GLB:
         self.doc['accessors'].append(entry)
         return len(self.doc['accessors'])-1
 
-    def add(self, name, geometry, pixels, roughness, alpha=None, tint=(1,1,1)):
+    def texture(self, name, pixels, alpha=False):
+        i=len(self.doc['images'])
+        self.doc['images'].append({'name':name,'bufferView':self.view(pixels),
+                                   'mimeType':'image/png' if alpha else 'image/jpeg'})
+        self.doc['textures'].append({'source':i})
+        return {'index':i}
+
+    def shape(self, values, threshold=.000045):
+        # Unaffected vertices implicitly read zero. Do not store full-body
+        # deltas or duplicate the 30 targets on rigid shoes, eyes and clothes.
+        ids=np.flatnonzero(np.max(abs(values),axis=1)>threshold)
+        if not len(ids):
+            return None
+        delta=values[ids].astype('<f4')
+        attr={'componentType':5126, 'type':'VEC3', 'count':len(values),
+              'min':delta.min(0).clip(max=0).tolist(), 'max':delta.max(0).clip(min=0).tolist(),
+              'sparse':{'count':len(ids), 'indices':{'componentType':5123,
+                'bufferView':self.view(ids.astype('<u2').tobytes())},
+                'values':{'bufferView':self.view(delta.tobytes())}}}
+        self.doc['accessors'].append(attr)
+        return len(self.doc['accessors'])-1
+
+    def add(self, name, geometry, pixels, roughness, alpha=None, tint=(1,1,1), *,
+            ao=None, normal=None, spec=None, shapes=None, shared=None, smooth=None, distant=None):
         pos,uv,faces,weights=geometry
         pos=(pos-self.origin)*self.transform
         if self.background:
             faces = reduce_faces(faces, pos, uv)
         # Keep soft vertex normals continuous across UV seams. Split indices only afterwards.
-        indices=faces[:,:,0]
-        corners=pos[indices]
-        normals=np.zeros_like(pos)
-        area=np.cross(corners[:,1]-corners[:,0], corners[:,2]-corners[:,0])
-        for j in range(3):
-            np.add.at(normals,indices[:,j],area)
-        length=np.linalg.norm(normals,axis=1)
-        normals/=length.clip(min=1e-12)[:,None]
-        normals[length<1e-10]=[0,1,0]
+        indices=(smooth if smooth is not None else faces)[:,:,0]
+        def vertex_normals(points):
+            corners=points[indices]
+            result=np.zeros_like(points)
+            area=np.cross(corners[:,1]-corners[:,0], corners[:,2]-corners[:,0])
+            for j in range(3):
+                np.add.at(result,indices[:,j],area)
+            length=np.linalg.norm(result,axis=1)
+            result/=length.clip(min=1e-12)[:,None]
+            result[length<1e-10]=[0,1,0]
+            return result
+        normals=vertex_normals(pos)
         pairs,index=np.unique(faces.reshape(-1,2),axis=0,return_inverse=True)
         vi,ti=pairs.T
         if len(vi)>=65535 or not np.isfinite(pos[vi]).all():
@@ -210,17 +249,55 @@ class GLB:
                'NORMAL':self.access(normals[vi],'<f4','VEC3'),
                'TEXCOORD_0':self.access(np.rint(uv[ti].clip(0,1)*65535),'<u2','VEC2',True),
                'JOINTS_0':self.access(joints,'u1','VEC4'), 'WEIGHTS_0':self.access(w,'u1','VEC4',True)}
+        if ao is not None:
+            term=ao[vi,None]
+            colour=np.hstack((.12+.88*term,term,term**1.08,np.ones_like(term)))
+            attrs['COLOR_0']=self.access(np.rint(colour*255),'u1','VEC4',True)
         m=len(self.doc['materials'])
-        self.doc['images'].append({'name':name,'bufferView':self.view(pixels),
-                                   'mimeType':'image/png' if alpha else 'image/jpeg'})
-        self.doc['textures'].append({'source':m})
-        mat={'name':name,'pbrMetallicRoughness':{'baseColorTexture':{'index':m},'metallicFactor':0,
-              'baseColorFactor':[*tint,1], 'roughnessFactor':roughness}, 'doubleSided':name!='skin'}
-        if alpha:
-            mat.update(alphaMode='MASK',alphaCutoff=alpha)
+        if shared is None:
+            pbr={'baseColorTexture':self.texture(name,pixels,alpha),'metallicFactor':0,
+                 'baseColorFactor':[*tint,1], 'roughnessFactor':roughness}
+            mat={'name':name,'pbrMetallicRoughness':pbr, 'doubleSided':name not in ('skin','face')}
+            if normal:
+                mat['normalTexture']={**self.texture(name+' relief',normal),'scale':.68 if name=='uniform' else .52}
+            if spec:
+                pbr['metallicRoughnessTexture']=self.texture(name+' roughness',spec)
+            if alpha:
+                mat.update(alphaMode='MASK',alphaCutoff=alpha)
+        else:
+            mat={**self.doc['materials'][shared],'name':name}
         self.doc['materials'].append(mat)
-        self.doc['meshes'][0]['primitives'].append({'attributes':attrs,'material':m,
-            'indices':self.access(index.reshape(-1),'<u2','SCALAR')})
+        primitive={'attributes':attrs,'material':m,'indices':self.access(index.reshape(-1),'<u2','SCALAR')}
+        if distant is not None:
+            # The low-cost view uses the exact same vertex attributes, skin
+            # and textures. Only 16-bit triangle indices are duplicated.
+            remap={tuple(key):i for i,key in enumerate(pairs)}
+            lod=np.array([remap[tuple(point)] for point in distant.reshape(-1,2)])
+            self.doc['nodes'][0].setdefault('extras',{}).setdefault('distanceIndices',{})[name]=self.access(lod,'<u2','SCALAR')
+        if shapes:
+            targets={}
+            for key,delta in shapes.items():
+                if 'mouth' in key and name in ('brows','lashes'):
+                    continue
+                slot=self.shape(delta[vi]*self.transform)
+                if slot is not None:
+                    targets[key]={'POSITION':slot}
+                    if name=='face':
+                        # Recompute eyelid and lip lighting rather than shading
+                        # the open mouth with its closed-mouth vertex normals.
+                        posed=pos.copy()
+                        posed[:len(delta)]+=delta*self.transform
+                        normal_slot=self.shape((vertex_normals(posed)-normals)[vi],.004)
+                        if normal_slot is not None:
+                            targets[key]['NORMAL']=normal_slot
+            if targets:
+                primitive['targets']=list(targets.values())
+                self.doc['scenes'][0]['nodes'].append(len(self.doc['nodes']))
+                self.doc['nodes'].append({'name':name,'skin':0,'mesh':len(self.doc['meshes'])})
+                self.doc['meshes'].append({'name':name,'primitives':[primitive],
+                    'weights':[0]*len(targets),'extras':{'targetNames':list(targets)}})
+                return
+        self.doc['meshes'][0]['primitives'].append(primitive)
 
     def write(self,path):
         data=self.binary
@@ -231,8 +308,30 @@ class GLB:
         path.write_bytes(struct.pack('<4sII',b'glTF',2,28+len(text)+len(data))+
                          struct.pack('<I4s',len(text),b'JSON')+text+
                          struct.pack('<I4s',len(data),b'BIN\0')+data)
-        tris=sum(self.doc['accessors'][p['indices']]['count']//3 for p in self.doc['meshes'][0]['primitives'])
+        tris=sum(self.doc['accessors'][p['indices']]['count']//3 for mesh in self.doc['meshes'] for p in mesh['primitives'])
         print(path.name, tris, 'triangles,',len(data),'bytes')
+
+
+def expressions(body):
+    # Separate left and right controls for lid timing, brow asymmetry and smirks.
+    for url in sorted(json.loads((HERE/'sources.json').read_text())):
+        if '/expression/units/' not in url:
+            continue
+        path=CACHE/url.rsplit('/',1)[1]
+        name=path.name.split('.')[0]
+        if not re.fullmatch(r'(eye|eyebrows)-(left|right)-.*|nose-(left|right)-(dilatation|elevation)|'
+                            r'mouth-(open|compression|elevation|depression|pursing|retraction|parling|'
+                            r'upward-retraction|protusion|eversion|corner-puller)',name):
+            continue
+        d=np.loadtxt(path)
+        delta=np.zeros_like(body)
+        delta[d[:,0].astype(int)]=d[:,1:]
+        if name=='mouth-corner-puller':
+            left=np.clip(.5+body[:,0]*4,0,1)[:,None]
+            yield 'smile-left',delta*left
+            yield 'smile-right',delta*(1-left)
+        else:
+            yield name,delta
 
 
 def build(actor,source):
@@ -256,7 +355,15 @@ def build(actor,source):
         suit,shoe,hair,body_map,height = BACKGROUND[actor]
     else:
         height = 1.794 if player else 1.833
-    meshes={k:fit(source,k,body,weights,deleted) for k in (suit,shoe,hair,'low-poly','eyebrow002','eyelashes01')}
+    bindings={}
+    details=['low-poly'] if background else ['high-poly','teeth_base']
+    if not background:
+        for side in ('l','r'):
+            rig['eye_'+side]={'head':{'cube_name':'joint-'+side+'-eye'},
+                'tail':{'cube_name':'joint-'+side+'-eye-target'},'parent':'head'}
+        weights=np.pad(weights,((0,0),(0,2)))
+    meshes={k:fit(source,k,body,weights,deleted,bindings)
+            for k in (suit,shoe,hair,'eyebrow002','eyelashes01',*details)}
     origin=body[sorted(groups['joint-ground'])].mean(0)
     origin[1]=meshes[shoe][0][:,1].min()
     factor=height/(body[:13380,1].max()-origin[1])
@@ -273,35 +380,72 @@ def build(actor,source):
     sel=~deleted[faces[:,:,0]].all(1)
     visible=faces[sel & (body[faces[:,:,0],1].max(1)>.1)]
     skin='skins/young_caucasian_male2/young_lightskinned_male_diffuse2.png' if player else 'skins/middleage_caucasian_male/middleage_lightskinned_male_diffuse.png'
+    clothes=f'clothes/{suit}/{suit}'
     if background:
         skin='skins/'+body_map+'.png'
-    glb.add('skin',(body,uv,visible,weights),texture(source,skin,384 if background else 1024,False,
-            'drawbox=x=0:y=575:w=1290:h=945:color=0x955b45:t=fill,'),.68,
-            tint=(.83,.68,.57) if player else (1,.93,.87))
-    clothes=f'clothes/{suit}/{suit}'
-    # The player wears a rust club tee. Replace the manufacturer's chest print
-    # with clean cloth; the local club artwork is projected in bind coordinates.
-    filters=('drawbox=x=0:y=0:w=iw:h=860:color=0xc05c39:t=fill,' if player else
-             'colorchannelmixer=rr=1.08:gg=1.05:bb=.89,')
-    if actor=='visitor':
-        filters='hue=h=126:s=0.71,eq=brightness=0.09,'
-    glb.add('uniform',meshes[suit],texture(source,clothes+'_diffuse.png',384 if background else 1024,False,filters),.86)
-    glb.add('footwear',meshes[shoe],texture(source,f'clothes/{shoe}/{shoe}_diffuse.png',128 if background else 384),.64)
-    glb.add('hair',meshes[hair],texture(source,f'hair/{hair}/{hair}_diffuse.png',192 if background else 512,True),.88,.35)
-    glb.add('eyes',meshes['low-poly'],texture(source,'eyes/materials/brown_eye.png',64 if background else 256),.26)
-    if not background:
-        glb.add('brows',meshes['eyebrow002'],texture(source,'eyebrows/eyebrow002/eyebrow002.png',256,True),.8,.16)
-        glb.add('lashes',meshes['eyelashes01'],texture(source,'eyelashes/eyelashes01/eyelashes01.png',128,True),.9,.39)
+        glb.add('skin',(body,uv,visible,weights),texture(source,skin,384,False,
+                'drawbox=x=0:y=575:w=1290:h=945:color=0x955b45:t=fill,'),.68,tint=(1,.93,.87))
+        filters='hue=h=126:s=0.71,eq=brightness=0.09,' if actor=='visitor' else 'colorchannelmixer=rr=1.08:gg=1.05:bb=.89,'
+        glb.add('uniform',meshes[suit],texture(source,clothes+'_diffuse.png',384,False,filters),.86)
+        glb.add('footwear',meshes[shoe],texture(source,f'clothes/{shoe}/{shoe}_diffuse.png',128),.64)
+        glb.add('hair',meshes[hair],texture(source,f'hair/{hair}/{hair}_diffuse.png',192,True),.88,.35)
+        glb.add('eyes',meshes['low-poly'],texture(source,'eyes/materials/brown_eye.png',64),.26)
+    else:
+        morphs=dict(expressions(body))
+        def transfer(name):
+            ix,coeff=bindings[name]
+            return {key:np.sum(d[ix]*coeff,axis=1) for key,d in morphs.items()}
+
+        hand=np.array([bool(re.match(r'hand|index|middle|ring|pinky|thumb',k)) for k in rig])
+        skin_mesh=studio.refine((body,uv,visible,weights),weights[:,hand].sum(1)>.01)
+        uniform=studio.refine(meshes[suit],meshes[suit][0][:,1]>.8,True)
+        ao,cloth_ao=studio.bake((skin_mesh,uniform),origin,transform)
+        p,uv,tri,w=skin_mesh
+        head=p[tri[:,:,0],1].max(1)>body[:13380,1].max()-2.64
+        # Darken the skin under the cut to suppress bright pinholes between
+        # alpha cards; do not close the silhouette with a solid helmet.
+        hairline=(height-.061)+.25*p[:,2]*factor-.092*abs(p[:,0])*factor
+        scalp=np.clip(((p[:,1]-origin[1])*factor-hairline)/.04,0,1)
+        ao*=1-.82*scalp
+        colour,normal,rough=studio.portrait(source,skin,player)
+        glb.add('skin',(p,uv,tri[~head],w),colour,1,ao=ao,normal=normal,spec=rough,smooth=tri,
+                distant=visible[body[visible[:,:,0],1].max(1)<=body[:13380,1].max()-2.64],
+                tint=(.78,.59,.51) if player else (.97,.866,.788))
+        glb.add('face',(p,uv,tri[head],w),None,1,ao=ao,shapes=morphs,shared=0,smooth=tri)
+        colour,normal=studio.outfit(source,clothes,player)
+        glb.add('uniform',uniform,colour,.849,ao=cloth_ao,normal=normal,distant=meshes[suit][2])
+        glb.add('footwear',meshes[shoe],texture(source,f'clothes/{shoe}/{shoe}_diffuse.png',512),.54)
+        glb.add('hair',studio.groom(meshes[hair],player),studio.hair_cards(source,f'hair/{hair}/{hair}_diffuse.png',player),.78,.41)
+        # Drop the transparent outer cornea shell, whose UVs sit in the
+        # bottom-right alpha swatch. Corneal reflections are shaded in-game.
+        ep,eu,ef,ew=meshes['high-poly']
+        eyes=ep,eu,ef[~(eu[ef[:,:,1]]>.856).all(axis=(1,2))],ew
+        eyes[3][:]=0
+        for side in ('l','r'):
+            col=list(rig).index('eye_'+side)
+            eyes[3][eyes[0][:,0]*joints['eye_'+side][0]<0,col]=1
+        iris='brown' if player else 'grey'
+        glb.add('eyes',eyes,texture(source,f'eyes/materials/{iris}_eye.png',512),.21,tint=(.66,.59,.54))
+        glb.add('brows',meshes['eyebrow002'],texture(source,'eyebrows/eyebrow002/eyebrow002.png',384,True),
+                .82,.32,shapes=transfer('eyebrow002'))
+        glb.add('lashes',meshes['eyelashes01'],texture(source,'eyelashes/eyelashes01/eyelashes01.png',192,True),
+                .82,.3,shapes=transfer('eyelashes01'))
+        teeth,tuv,tf,tw=meshes['teeth_base']
+        tf=reduce_faces(tf,teeth*factor,tuv)
+        glb.add('teeth',(teeth,tuv,tf,tw),texture(source,'teeth/teeth_base/teeth.png',256),.39,
+                tint=(.46,.4,.35),shapes={'mouth-open':transfer('teeth_base')['mouth-open']})
     glb.write(DEST/(actor+'.glb'))
 
 
 if __name__=='__main__':
     options=argparse.ArgumentParser(description=__doc__)
     options.add_argument('--fetch',action='store_true',help='download missing pinned CC0 source data (~280 MB)')
-    options.add_argument('--background',action='store_true',help='only rebuild the lower-detail patrons')
+    mode=options.add_mutually_exclusive_group()
+    mode.add_argument('--leads',action='store_true',help='only rebuild player and Mark')
+    mode.add_argument('--background',action='store_true',help='only rebuild the lower-detail patrons')
     args = options.parse_args()
     sources(args.fetch)
     DEST.mkdir(exist_ok=True)
     with zipfile.ZipFile(CACHE/'system.zip') as archive:
-        for who in (BACKGROUND if args.background else MORPHS):
+        for who in (BACKGROUND if args.background else ('mark','player') if args.leads else MORPHS):
             build(who,archive)

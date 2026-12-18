@@ -13,12 +13,13 @@ CC0 1.0 Universal. Thanks to the MakeHuman Community; base mesh credits:
 Data Collection AB, Joel Palmius and Jonas Hauquier. No MPFB program code
 is bundled. The pinned inputs and hashes are in tools/characters/sources.json.
 
-* MPFB2 graphics: hm08 mesh, macrodetail and age targets, game_engine rig and
+* MPFB2 graphics: hm08 mesh, macrodetail, age, face, neck and expression-unit targets, game_engine rig and
   weights. Revision 232321450cb8f1090efb30dd70465c6749dc94d6 (license section C).
   https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/LICENSE.md
 * MakeHuman System Assets CC0 pack: young_caucasian_male2 and
   middleage_caucasian_male skin maps, male_casualsuit06 and male_casualsuit01,
   shoes01 and shoes04, short04 and short01 hair, low-poly eyes (brown),
+  high-poly eyes (brown, grey), teeth_base, garment normal and occlusion maps,
   eyebrow002 and eyelashes01, including their fitting data and maps.
   Additional background graphics: middleage_african_male, young_african_female,
   middleage_caucasian_female, male_casualsuit03, female_casualsuit01, shoes03,
@@ -28,7 +29,8 @@ is bundled. The pinned inputs and hashes are in tools/characters/sources.json.
 * https://static.makehumancommunity.org/mpfb/faq/license.html
 * https://creativecommons.org/publicdomain/zero/1.0/
 
-Modifications: custom shape blends, garment fitting, removal of hidden surfaces,
+Modifications: custom shape blends, beard grooming, new facial controls, skin
+relief and roughness, contact shading, garment fitting, removal of hidden surfaces,
 recoloring, resized/compressed maps, normalized and packed skinning, joint
 calibration and GLB export. The game adds accessories, club insignia, bridge
 gloves, cue-camera hand meshes and procedural movement at runtime.

@@ -165,6 +165,11 @@ export class BallSet {
       it.dropZ = p.frames[j + 2];
     }
   }
+  /** Current, visible position only. A spectator must not anticipate a pot. */
+  get cuePosition() {
+    const cue = this.items[0].ball;
+    return cue.visible ? cue.position : null;
+  }
   sample(p: Playback, t: number) {
     const { ids, frames: f, duration } = p;
     const stride = 7 * ids.length,

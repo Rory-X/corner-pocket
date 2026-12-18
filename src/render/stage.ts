@@ -1,3 +1,4 @@
+import { motion } from '../game/motion.ts';
 import { makeDissolve, exitTime } from './cuts.ts';
 import { makeRimProbe } from '../game/rim.ts';
 import type { Reaction } from '../game/remarks.ts';
@@ -130,6 +131,12 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     initial = true,
     reviewing = false,
     arrival = false,
+    portrait = false,
+    portraitYaw = 0,
+    reply: Reaction | null = null,
+    backing = 0,
+    previousDraw = 0,
+    farSide = false,
     establishing = true;
   function resize() {
     dissolve.reset(true);
@@ -222,40 +229,87 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     guest.root.rotation.y = lag ? 0.09 : -spectator.yaw;
     if (!lag && view === 'walk' && player.root.position.distanceTo(guest.root.position) < 0.63)
       guest.root.visible = false;
-    player.animate(time, dt, p.walking);
-
+    const betweenTurns =
+      (view === 'walk' || view === 'follow' || view === 'approach') &&
+      !p.record &&
+      !p.walking &&
+      !p.interactive &&
+      canBlend;
+    if (betweenTurns && cast.mark && p.reaction && p.reaction.time <= 0.001) {
+      reply = p.reaction;
+      portraitYaw = guest.root.rotation.y;
+    }
+    // A short reaction insert only between turns. Never take control of aim,
+    // placing, review, or the player's walking camera after movement starts.
+    if (!betweenTurns || !p.reaction || spectator.shot?.arrival || (p.approachTime ?? 0) > 0.42)
+      reply = null;
+    const speaking = !!reply && reply === p.reaction && reply.time < 1.48;
+    if (speaking) {
+      player.root.visible = false;
+      guest.root.visible = true;
+    }
     const watching = view === 'opponent';
+    const opponent = watching || p.npcTime !== undefined;
+    const shooter = opponent ? guest : player;
+    const fullBody = opponent ? cast.mark : cast.player;
+    const finishing =
+      !!fullBody && view === 'follow' && !!p.record && !reviewing && !lag && !!p.tracking;
+    const recovery = finishing ? T.MathUtils.smoothstep(p.elapsed ?? 0, 0.245, 1.25) : 0;
+    if (watching || view === 'aim') previousDraw = p.draw;
+    if (finishing && last !== 'follow') backing = Math.min(0, previousDraw);
     const sighting = view === 'aim' || view === 'charging';
-    playerCue.rig.visible = sighting;
+    playerCue.rig.visible = sighting || (finishing && !opponent);
     guide.root.visible = sighting && p.showGuide;
-    markCue.rig.visible = watching || (!!lag && sighting);
+    markCue.rig.visible = watching || (finishing && opponent) || (!!lag && sighting);
     if (lag && sighting) markCue.pose(p.balls[1], p.balls, lag.mark, 0.047, lag.draw);
     if (last === 'walk' && view === 'aim' && !lag) lowering = 0.18;
     if (!p.loweringCue || lag) lowering = 0;
     const settle = watching
-      ? 1 - T.MathUtils.smoothstep(p.npcTime ?? 0, 0, 0.38)
+      ? 1 - motion('plant', (p.npcTime ?? 0) / 0.56)
       : T.MathUtils.smoothstep(lowering, 0, 0.18);
     lowering = Math.max(0, lowering - dt);
-    const cue = watching ? markCue : playerCue;
+    const cue = opponent ? markCue : playerCue;
+    const shotTime = finishing ? 2.34 + (p.elapsed ?? 0) : p.npcTime;
     const plan = cue.rig.visible
-      ? cue.pose(white, p.balls, aim, p.elevation, p.draw, p.npcTime, settle)
+      ? cue.pose(
+          white,
+          p.balls,
+          aim,
+          p.elevation,
+          finishing ? backing * (1 - recovery) : p.draw,
+          shotTime,
+          settle,
+          recovery,
+        )
       : null;
-    if (cast.mark && watching && plan && !plan.closeUp) {
-      guest.root.visible = true;
-      guest.root.position.set(white.x, 0, -white.y);
-      guest.root.rotation.y = -aim.yaw;
-      guest.animate(time, dt, false, cue.support(p.npcTime ?? 0, plan.edge));
-    } else
+    if (finishing && plan?.closeUp) cue.rig.visible = false;
+    if (fullBody && (watching || finishing) && plan && !plan.closeUp) {
+      shooter.root.visible = true;
+      shooter.root.position.set(white.x, 0, -white.y);
+      shooter.root.rotation.y = -aim.yaw;
+      const support = cue.support(shotTime ?? 0, plan.edge);
+      support.recovery = recovery;
+      const ball = balls.cuePosition;
+      // Use the current frame, never a future point on the recorded trajectory.
+      if (finishing && ball) {
+        const local = offset.copy(ball).sub(shooter.root.position).applyAxisAngle(Y, aim.yaw);
+        support.pursuit = T.MathUtils.clamp(Math.atan2(-local.x, 0.56 - local.z), -0.52, 0.52);
+      }
+      shooter.animate(time, dt, false, support, 0, opponent ? p.reaction : null);
+    } else {
+      player.animate(time, dt, p.walking);
       guest.animate(
         time,
         dt,
         !lag && spectator.walking,
         undefined,
-        lag ? 0 : spectator.glance,
+        lag ? 0 : speaking ? 0.117 : spectator.glance,
         p.reaction,
       );
+    }
     // Overhead has its own camera. Releasing V restores the exact previous pose, not an orbit.
     if (view === 'overhead') {
+      portrait = false;
       // Never tween back from a stale perspective pose after a placement or V.
       last = view;
       initial = true;
@@ -276,7 +330,17 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     }
     let fov = 50;
     if (view !== 'walk' || !lag || !p.tracking || time > 2.4) establishing = false;
-    if (lag && view === 'walk') {
+    if (speaking) {
+      const u = T.MathUtils.smoothstep(reply!.time, 0, 1.48);
+      // Frame the face, gesture and cue tip; track the shoulder, not the head
+      // bone, so a blink or a nod cannot shake the camera.
+      eye
+        .set(0.262 - u * 0.039, 1.65, -1.145 + 0.071 * u)
+        .applyAxisAngle(Y, portraitYaw)
+        .add(guest.root.position);
+      target.set(-0.015, 1.539, -0.086).applyAxisAngle(Y, portraitYaw).add(guest.root.position);
+      fov = 35;
+    } else if (lag && view === 'walk') {
       const intro = establishing ? 1 - T.MathUtils.smoothstep(time, 0.16, 2.35) : 0;
       eye.set(0.128 * intro, 2.26 + 0.478 * intro, 3.01 + 1.11 * intro);
       target.set(-0.119 * intro, 0.825 + 0.27 * intro, 0.124 - 0.69 * intro);
@@ -325,8 +389,13 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
         eye.set(0.621 - u * 0.073, 0.295 - u * 0.045, -0.193 + u * 0.062);
         target.set(0, 0.037 + 0.15 * Math.sin(p.elevation), Math.min(0.215, plan.z * 0.55));
       } else {
-        eye.set(1.56 - u * 0.139, 0.676 - u * 0.13, -0.348 + u * 0.073);
-        target.set(-0.038, 0.183 + 0.23 * Math.sin(p.elevation), 0.461);
+        const rise = 1 - motion('address', (p.npcTime ?? 0) / 0.77);
+        eye.set(
+          1.56 - u * 0.139 + 0.172 * rise,
+          0.676 - u * 0.13 + 0.12 * rise,
+          -0.348 + u * 0.073 - 0.071 * rise,
+        );
+        target.set(-0.038, 0.183 + 0.23 * Math.sin(p.elevation) + 0.268 * rise, 0.461 + 0.054 * rise);
       }
       eye.applyAxisAngle(Y, yaw).add(offset);
       target.applyAxisAngle(Y, yaw).add(offset);
@@ -365,11 +434,13 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
         (2 * Math.atan((Math.tan((fov * Math.PI) / 360) * 1.5) / camera.aspect) * 180) / Math.PI,
       );
     const arriving = !!spectator.shot?.arrival;
-    const cut = view !== last || (view === 'approach' && arriving !== arrival);
+    const newLens = portrait !== speaking;
+    const cut = newLens || view !== last || (view === 'approach' && arriving !== arrival);
     arrival = arriving;
     let blend = false;
     if (cut && canBlend) {
-      if (last === 'follow' && (view === 'walk' || view === 'approach'))
+      if (newLens && portrait) blend = dissolve.start('reply', 0.132);
+      else if (last === 'follow' && (speaking || view === 'walk' || view === 'approach'))
         blend = dissolve.start('rest', 0.18);
       else if (last === 'approach' && (view === 'opponent' || view === 'approach'))
         blend = dissolve.start('walk', 0.145);
@@ -379,6 +450,7 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     }
     const mix =
       initial ||
+      newLens ||
       blend ||
       view === 'approach' ||
       last === 'approach' ||
@@ -398,8 +470,27 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     lookAt.lerp(target, mix);
     // Never shoot through the spectator as the shoulder camera follows the player.
     const pos = guest.root.position;
-    if (view !== 'opponent' && Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z) < 0.83)
+    if (
+      !speaking &&
+      !finishing &&
+      view !== 'opponent' &&
+      Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z) < 0.83
+    )
       guest.root.visible = false;
+    if (finishing && plan && !plan.closeUp) {
+      // Keep side-on and far-side finishes. Cut away from a near-side
+      // shooter instead of looking through a body as the lens moves in.
+      if (last !== 'follow' || initial) {
+        const towardTable =
+          (camera.position.x - white.x) * Math.sin(aim.yaw) -
+          (camera.position.z + white.y) * Math.cos(aim.yaw);
+        farSide = towardTable > -0.96;
+      }
+      shooter.root.visible = cue.rig.visible = farSide;
+    }
+    if ('detail' in player) player.detail(camera.position);
+    if ('detail' in guest) guest.detail(camera.position);
+    portrait = speaking;
     camera.fov += mix * (fov - camera.fov);
     camera.updateProjectionMatrix();
     camera.lookAt(lookAt);
@@ -410,7 +501,8 @@ export function createStage(canvas: HTMLCanvasElement, geometry: Geometry, cast:
     renderer.render(scene, camera);
     if (canBlend) {
       dissolve.draw(dt);
-      if (p.record && (sighting || watching)) dissolve.capture('cue');
+      if (speaking && (reply!.time > 1.34 || (p.approachTime ?? 0) > 0.29)) dissolve.capture('reply');
+      else if (p.record && (sighting || watching)) dissolve.capture('cue');
       else if (p.record && (p.elapsed ?? 0) >= p.record.duration) dissolve.capture('rest');
       else if (view === 'approach' && spectator.shot) {
         const { remaining, time } = spectator.shot;

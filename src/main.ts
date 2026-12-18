@@ -1084,7 +1084,7 @@ async function boot() {
         showGuide: !!sight,
         interactive,
         approachTime: match.screen === 'approach' ? match.elapsed : undefined,
-        npcTime: opponent ? match.elapsed : undefined,
+        npcTime: opponent || (playing && match.plan) ? match.elapsed : undefined,
         placing:
           match.screen === 'place' && hand
             ? { point: pick, ok: canPlace(session.balls, pick, hand), head: hand === 'head' }

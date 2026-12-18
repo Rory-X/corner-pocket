@@ -1,3 +1,4 @@
+import { motion } from './motion.ts';
 import type { Duel, Player, Turn, Result } from './duel.ts';
 
 // Dialogue is flavour, not commentary on a trial. Only the controller can
@@ -87,14 +88,26 @@ export function afterShot(before: Turn, game: Duel, record: Result, run: number,
   );
 }
 export function gesture(reaction: Reaction) {
-  const t = reaction.time;
-  const curve = Math.min(1, Math.max(0, (t - 0.075) / 0.27), Math.max(0, (1.61 - t) / 0.46));
-  const mix = curve * curve * (3 - 2 * curve);
-  const type = script[reaction.line][1];
-  const wave = Math.sin((t - 0.28) * 9.8);
+  const { time, line } = reaction,
+    type = script[line][1];
+  const t = time / 1.67;
+  const accent = motion('signal', t),
+    tilt = motion('nod', t);
+  const quick = line === 'escape' || line === 'sharp' || line === 'touch';
+  const confident = line === 'rack' || line === 'coffee' || line === 'streak';
   return {
-    lift: type === 'tease' ? 0.88 * mix : type === 'nod' ? 0.25 * mix : 0,
-    tilt: mix * (type === 'nod' ? -0.087 * wave : type === 'tease' ? 0.152 : -0.092),
-    turn: mix * (type === 'shake' ? 0.151 * wave : type === 'tease' ? -0.211 : 0.08),
+    lift:
+      accent *
+      (type === 'tease' ? 0.83 : confident ? 0.56 : quick ? 0.39 : type === 'nod' ? 0.21 : 0.087),
+    tilt:
+      type === 'nod'
+        ? tilt * (quick ? 0.093 : 0.133)
+        : type === 'tease'
+          ? 0.132 * accent + 0.038 * tilt
+          : -0.128 * accent,
+    turn:
+      type === 'shake'
+        ? motion('doubt', t) * 0.174
+        : accent * (type === 'tease' ? -0.16 : quick ? 0.103 : 0.064),
   };
 }

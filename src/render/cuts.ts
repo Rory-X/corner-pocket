@@ -22,7 +22,7 @@ export function makeDissolve(renderer: T.WebGLRenderer) {
   plane.frustumCulled = false;
   scene.add(plane);
   const size = new T.Vector2();
-  let source: 'cue' | 'rest' | 'walk' | null = null;
+  let source: 'cue' | 'rest' | 'walk' | 'reply' | null = null;
   let duration = 0,
     elapsed = 0,
     age = 0;

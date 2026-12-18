@@ -1,3 +1,5 @@
+import { wristwatch } from './wardrobe.ts';
+import { motion } from '../game/motion.ts';
 import type { RimProbe } from '../game/rim.ts';
 import { planSupport } from './stance.ts';
 import { visualDraw } from './stroke.ts';
@@ -165,15 +167,9 @@ export function makeCue(
   if (glove) {
     rig.add(glove);
     // Cover the skin / sleeve junction at the same wrist as the full rig.
-    const cuff = group(glove, ...wristFromBridge.toArray());
-    cuff.rotation.y = -0.38;
-    rod(cuff, f.leather, [0, 0, -0.012], [0, 0.002, 0.022], 0.034, 0.035, 32);
-    rod(cuff, f.bronze, [0, 0.002, 0.017], [0, 0.002, 0.019], 0.0353, 0.0354, 32);
-    cyl(cuff, f.bronze, 0, 0.035, 0.005, 0.016, 0.006);
-    cyl(cuff, f.trim, 0, 0.038, 0.005, 0.014, 0.001);
-    rod(cuff, f.ivory, [0, 0.039, 0.005], [0.007, 0.039, 0.009], 0.00075);
-    rod(cuff, f.ivory, [0, 0.039, 0.005], [-0.005, 0.039, -0.005], 0.0006);
-    batch(cuff);
+    const cuff = wristwatch(glove, f, true);
+    cuff.position.copy(wristFromBridge);
+    cuff.rotation.set(-0.094, -0.38, 0.09, 'YXZ');
   }
   const mark = fallback?.(rig, f),
     otherHand = mark ? bridgeHand(rig, false) : null;
@@ -189,6 +185,7 @@ export function makeCue(
     draw: number,
     npcTime?: number,
     settling = 0,
+    recovery = 0,
   ) {
     const npc = npcTime !== undefined;
     const plan = planSupport(white, balls, aim, elevation, npc, probe);
@@ -203,8 +200,21 @@ export function makeCue(
     const placeY = settling * Math.max(0.077, 0.088 * Math.sin(elevation) + 0.01),
       placeZ = settling * 0.088 * Math.cos(elevation);
     axis.position.set(tip.x, tip.y + placeY, tip.z + placeZ);
-    axis.rotation.x = -elevation;
+    // The tip descends first; the butt settles a beat later. The solver
+    // follows this moving axis. Never modify contact or the physical shot.
+    const raised = npc && !closeUp ? 0.173 * (1 - motion('address', (npcTime ?? 0) / 0.58)) : 0;
+    axis.rotation.x = -elevation - raised;
     stick.position.z = visualDraw(draw, reach);
+    if (recovery > 0) {
+      // The white is already rolling. Withdraw the tip, lift and return it
+      // to the carrying hand without recomputing a shot or adjusting a ball.
+      const lift = motion('release', recovery);
+      const retract = motion('recover', recovery);
+      axis.position.y += 0.292 * lift;
+      axis.position.x += 0.016 * lift;
+      axis.rotation.x += 0.165 * lift;
+      stick.position.z += 0.078 * retract;
+    }
     plantBridge(hand, plan, placeY, placeZ);
     if (plan.rest) {
       rest.position.set(tip.x, 0.0002 + placeY, z + placeZ);
@@ -216,9 +226,9 @@ export function makeCue(
       otherHand.scale.copy(hand.scale);
       mark?.pose(npcTime, axis, otherHand, stick.position.z, edge);
     }
-    shadow.visible = !plan.rest && settling < 0.55;
+    shadow.visible = !plan.rest && settling < 0.55 && recovery < 0.19;
     shadow.scale.set(plan.pocket ? 0.36 : rail ? 0.68 : 1, plan.pocket ? 0.22 : rail ? 0.47 : 1, 1);
-    streak.visible = !rail && settling < 0.55;
+    streak.visible = !rail && settling < 0.55 && recovery < 0.17;
     shadow.position.set(tip.x + plan.side - 0.043, base + 0.0009, z + (rail ? -0.012 : 0.016) + placeZ);
     streak.position.x = tip.x;
     return plan;
