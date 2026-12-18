@@ -14,6 +14,7 @@ import { createEngine } from '../src/game/physicsClient.ts';
 import { makeRimProbe } from '../src/game/rim.ts';
 import { planSupport } from '../src/render/stance.ts';
 import { bakeBridge, cueSupport, plantBridge, poseShaft } from '../src/render/bridge.ts';
+import { railHeights, railPhase } from '../src/render/handPose.ts';
 import { H, R } from '../src/game/constants.ts';
 import { drawAt } from '../src/game/practice.ts';
 const v = (...p) => new T.Vector3(...p);
@@ -137,7 +138,17 @@ for (const actor of ['player', 'mark']) {
     assert.ok(bridgeCover.array.includes(0) && bridgeCover.array.includes(1));
     // The default conservative bounds now include all three alternative
     // bridges. Measure the displayed neutral pose, not their union.
-    assert.equal(skin.morphTargetInfluences.length, 3);
+    assert.equal(skin.morphTargetInfluences.length, 7);
+    // Two open-bridge targets plus one baked target for each rail station.
+    // The rail morphs are deliberately discrete anchors blended by railPhase;
+    // a single rail target would detach the fingers as the cue climbs.
+    for (const [i, height] of railHeights.entries()) {
+      hand.shape(railPhase(height), true, height);
+      assert.ok(Math.abs(skin.morphTargetInfluences[2 + i] - 1) < 1e-8);
+      assert.ok(skin.morphTargetInfluences.slice(0, 2).every((weight) => weight === 0));
+    }
+    hand.shape(0, false, 0.04);
+    assert.ok(skin.morphTargetInfluences.slice(2).every((weight) => weight === 0));
     const box = new T.Box3().setFromObject(hand, true);
     assert.ok(box.min.x > -0.45 && box.max.x < 0.06);
     assert.ok(box.min.y > -0.045 && box.min.y < -0.028, `hand height ${box.min.y}`);
@@ -437,6 +448,28 @@ for (const actor of ['mark', 'player']) {
     t.diagnostic(
       `front elbow ${impact.left.toFixed(1)}°, forearm to shaft ${impact.right.toFixed(1)}°, grip ${(impact.hold * 1000).toFixed(1)} mm from tip`,
     );
+  });
+  test(`${actor}: rail bridge stays on the cue axis without a lateral hand hack`, async () => {
+    const { scene, rig } = await asset(actor);
+    const hand = bakeBridge(scene, rig),
+      white = { id: 0, x: 0.604, y: 1.23 },
+      aim = { yaw: -Math.PI * 0.75, tipRight: 0, tipUp: 0, power: 0.45 };
+    for (const height of railHeights) {
+      const plan = planSupport(white, [white], aim, 0.184, false);
+      plan.nominal = height;
+      plan.tucked = true;
+      plantBridge(hand, plan);
+      hand.updateMatrixWorld(true);
+      assert.equal(hand.position.x, plan.tip.x, 'bridge must not be shifted sideways from the cue');
+      hand.shape(railPhase(height), true, height);
+      for (const mesh of hand.children) {
+        for (let i = 0; i < mesh.geometry.attributes.position.count; i += 17) {
+          const point = v();
+          mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
+          assert.ok(Number.isFinite(point.x + point.y + point.z));
+        }
+      }
+    }
   });
   test(`${actor}: both sides of the V guide the shaft and all four pads touch the cloth at different heights`, async (t) => {
     const { scene, rig, parts } = await asset(actor);

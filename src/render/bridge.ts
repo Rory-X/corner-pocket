@@ -1,5 +1,5 @@
 import { finishSkin, skinLandmarks } from './surfaceDetail.ts';
-import { bridgePhase, bridgeWrist, gripPhase, gripWrist, railPhase } from './handPose.ts';
+import { bridgePhase, bridgeWrist, gripPhase, gripWrist, railHeights, railPhase } from './handPose.ts';
 import type { planSupport } from './stance.ts';
 import * as T from 'three';
 import { motion } from '../game/motion.ts';
@@ -16,9 +16,21 @@ export class BridgeDetail extends T.Group {
     for (const part of this.children) {
       if (!(part instanceof T.Mesh) || !part.morphTargetInfluences) continue;
       const weights = part.morphTargetInfluences;
-      weights[0] = rail ? 0 : Math.max(0, -phase);
-      weights[1] = rail ? 0 : Math.max(0, phase);
-      weights[2] = rail ? 1 : 0;
+      // Morph layout is [low, high, rail@9mm, rail@16mm, rail@33mm,
+      // rail@63mm, rail@83mm]. The rail hand follows the same continuous
+      // height phase as the shaft and the watch; one baked rail pose makes
+      // the fingers visibly detach when the cue climbs.
+      weights.fill(0);
+      if (rail) {
+        const lo = Math.floor(T.MathUtils.clamp(phase, 0, railHeights.length - 1));
+        const hi = Math.min(railHeights.length - 1, lo + 1);
+        const f = T.MathUtils.clamp(phase - lo, 0, 1);
+        weights[2 + lo] = 1 - f;
+        weights[2 + hi] += f;
+      } else {
+        weights[0] = Math.max(0, -phase);
+        weights[1] = Math.max(0, phase);
+      }
       // Independent spread target for thicker stations of the tapered cue.
       // The fingers open; the actual pad, watch and palm do not move.
 
@@ -38,7 +50,7 @@ export class BridgeDetail extends T.Group {
 }
 
 export function plantBridge(hand: T.Object3D, plan: ReturnType<typeof planSupport>, lift = 0, back = 0) {
-  hand.position.set(plan.tip.x + (plan.tucked ? .045 : 0), plan.supportY + lift, plan.z + back);
+  hand.position.set(plan.tip.x, plan.supportY + lift, plan.z + back);
   hand.rotation.x = -plan.tilt;
   if (hand instanceof BridgeDetail) {
     const phase = plan.tucked
@@ -250,7 +262,7 @@ export function bakeBridge(model: T.Object3D, rig: ReturnType<typeof createRig>)
   const poses = [
     bakeKey(model, rig, -1, 0.032),
     bakeKey(model, rig, 1, 0.056),
-    bakeKey(model, rig, 0, 0.033, true),
+    ...railHeights.map((height) => bakeKey(model, rig, railPhase(height), height, true)),
   ];
   for (const [i, part] of hand.children.entries()) {
     if (!(part instanceof T.Mesh)) continue;
