@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Corner Pocket · 角色验收台</title>
+    <title>Corner Pocket · 角色验收台 {{release}}</title>
     <style>
       /* inline */
     </style>
@@ -12,7 +12,15 @@
     <main>
       <canvas aria-label="球馆角色实机预览，拖动环视，滚轮缩放"></canvas>
       <header>
-        <div class="logo">Corner Pocket<span>SCREEN TEST　/　1.1</span></div>
+        <div class="logo">Corner Pocket<span>SCREEN TEST　/　{{release}}</span></div>
+        <nav id="views" aria-label="出杆机位" hidden>
+          <button data-view="side" aria-pressed="true">侧面</button>
+          <button data-view="front" aria-pressed="false">沿杆</button>
+          <button data-view="above" aria-pressed="false">俯看</button>
+          <button data-view="grip" aria-pressed="false">握把</button>
+          <button data-view="plant" aria-pressed="false">手架</button>
+          <button id="impact">触球帧</button>
+        </nav>
         <nav id="actors" aria-label="角色">
           <button data-actor="mark" aria-pressed="true">马克</button
           ><button data-actor="player" aria-pressed="false">主角</button>
@@ -24,12 +32,15 @@
           <p id="legend"></p>
           <span id="hint">拖动环视　·　滚轮缩放　·　双击复位</span>
         </div>
-        <div class="rule"><i id="progress"></i></div>
+        <div class="rule">
+          <i id="progress"></i>
+          <input id="seek" type="range" aria-label="逐帧查看出杆" min="0" step="1" value="0" hidden />
+        </div>
         <div class="controls">
           <nav id="modes" aria-label="动作">
-            <button data-mode="portrait" aria-pressed="true">近景</button
+            <button data-mode="portrait">近景</button
             ><button data-mode="walk">走位</button><button data-mode="chalk">擦巧克</button
-            ><button data-mode="shot">完整出杆</button><button data-mode="bridge">架杆手</button
+            ><button data-mode="shot" aria-pressed="true">完整出杆</button><button data-mode="bridge">架杆手</button
             ><button data-mode="rail">贴库</button><button data-mode="line">对白</button>
           </nav>
           <div id="tools">

@@ -2,7 +2,7 @@ import type { Reaction } from '../game/remarks.ts';
 import * as T from 'three';
 import playerUrl from '../characters/player.glb?url';
 import markUrl from '../characters/mark.glb?url';
-import { createRig, type Support } from './rig.ts';
+import { createRig, stanceBack, type Support } from './rig.ts';
 import { fade, flat, group, label, type Parent } from './primitives.ts';
 import { cap, glasses, wristwatch } from './wardrobe.ts';
 import { chalkBlock, cue } from './actors.ts';
@@ -209,7 +209,7 @@ export function dressed(
     const performance = rig.performance;
     stick.visible = !shot;
     shade.visible = true;
-    shade.position.set(shot ? -0.247 : 0, 0.006, shot ? shot.depth + 0.36 : 0);
+    shade.position.set(shot ? -0.247 : 0, 0.006, shot ? stanceBack(shot.depth) + 0.162 : 0);
     chalk.visible = !shot && performance.chalk > 0.17;
     if (!shot) {
       stick.quaternion.setFromUnitVectors(along, performance.cueDirection);

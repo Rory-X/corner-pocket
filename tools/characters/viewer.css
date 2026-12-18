@@ -173,3 +173,43 @@ i {
     font-size: 14px;
   }
 }
+
+#views {
+  width: fit-content;
+  pointer-events: auto;
+  margin: 0 auto;
+}
+#views[hidden] {
+  display: none;
+}
+#views button {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+#impact {
+  color: var(--brass);
+  border-left-color: #edbf7455;
+}
+.rule {
+  position: relative;
+}
+#seek {
+  position: absolute;
+  inset: -9px 0;
+  height: 20px;
+  width: 100%;
+  margin: 0;
+  cursor: ew-resize;
+  accent-color: var(--brass);
+  pointer-events: auto;
+}
+#seek::-webkit-slider-runnable-track {
+  height: 3px;
+  background: transparent;
+}
+#seek::-webkit-slider-thumb {
+  margin-top: -6px;
+}
+.rule:has(#seek:not([hidden])) i {
+  visibility: hidden;
+}

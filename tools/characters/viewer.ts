@@ -44,11 +44,14 @@ const modes = {
 } as const;
 type Mode = keyof typeof modes;
 let actor: 'mark' | 'player' = 'mark',
-  mode: Mode = 'portrait',
+  mode: Mode = 'shot',
+  view = 'side',
   playing = true,
   rate = 1,
   clock = 0,
   time = 0;
+const seek = $<HTMLInputElement>('#seek');
+seek.max = String(modes.shot[1] * 1000);
 const voice = new Audio();
 voice.volume = 0.65;
 for (const [key, [text]] of Object.entries(script)) select.add(new Option(text, key));
@@ -64,6 +67,8 @@ canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
 canvas.onpointermove = (e) => {
   if (!canvas.hasPointerCapture(e.pointerId)) return;
   orbit.yaw += e.movementX * 0.007;
+  // A long orbit behind the gripping hand would put the eye inside the torso.
+  if (mode === 'shot' && view === 'grip') orbit.yaw = T.MathUtils.clamp(orbit.yaw, -1.48, 1.22);
   orbit.pitch = T.MathUtils.clamp(orbit.pitch + e.movementY * 0.005, -0.5, 0.54);
 };
 canvas.onwheel = (e) => {
@@ -130,6 +135,9 @@ async function review() {
     for (const el of document.querySelectorAll<HTMLButtonElement>('[data-actor]'))
       el.setAttribute('aria-pressed', String(el.dataset.actor === actor));
     select.hidden = mode !== 'line';
+    $('#views').hidden = seek.hidden = mode !== 'shot';
+    $('#hint').textContent =
+      (mode === 'shot' ? '拖动进度条定位　·　← → 逐帧　·　' : '') + '拖动环视　·　滚轮缩放　·　双击复位';
     for (const key of ['player', 'mark'] as const) {
       leads[key].root.visible = false;
       cues[key].rig.visible = false;
@@ -144,8 +152,8 @@ async function review() {
     solver.pose(0, 0, false, {
       time: 1,
       depth: 0.78,
-      grip: v(0.026, 0.95, 1.053),
-      bridge: v(-0.092, 0.848, 0.353),
+      grip: v(0.025, 0.973, 1.197),
+      bridge: v(-0.082, 0.818, 0.337),
       elevation: 0.047,
     });
     if (mode === 'chalk') solver.pose(0, actor === 'player' ? 10.11 : 5.68, false);
@@ -165,10 +173,25 @@ async function review() {
     };
   for (const el of document.querySelectorAll<HTMLButtonElement>('[data-actor]'))
     el.onclick = () => {
+      const previous = time;
       actor = el.dataset.actor as typeof actor;
       if (actor === 'player' && mode === 'line') mode = 'portrait';
       restart(false);
+      if (mode === 'shot') time = previous;
     };
+  for (const el of document.querySelectorAll<HTMLButtonElement>('[data-view]'))
+    el.onclick = () => {
+      view = el.dataset.view!;
+      home();
+      for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-view]'))
+        tab.setAttribute('aria-pressed', String(tab === el));
+    };
+  const scrub = (seconds: number) => {
+    if (playing) pause.click();
+    time = T.MathUtils.clamp(seconds, 0, modes.shot[1]);
+  };
+  seek.oninput = () => scrub(seek.valueAsNumber / 1000);
+  $('#impact').onclick = () => scrub(2.34);
   pause.onclick = () => {
     if (playing) {
       playing = false;
@@ -196,8 +219,17 @@ async function review() {
     restart(false);
   };
   window.onkeydown = (e) => {
-    if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLButtonElement) return;
-    if (e.code === 'Space') {
+    if (mode === 'shot' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+      e.preventDefault();
+      scrub(time + (e.code === 'ArrowLeft' ? -1 : 1) / 60);
+      return;
+    }
+    if (
+      e.target instanceof HTMLSelectElement ||
+      (e.target instanceof HTMLButtonElement && mode !== 'shot')
+    )
+      return;
+    if (e.code === 'Space' && !e.repeat) {
       e.preventDefault();
       pause.click();
     }
@@ -257,12 +289,38 @@ async function review() {
         root.position.set(white.x, 0, -white.y);
         const support = cue.support(t, plan.edge);
         support.recovery = recovery;
-        character.animate(clock, dt, false, support);
-        center.set(-0.078, 1.134, 1.296);
-        arm.set(1.99, 0.317, -0.89);
-        fov = 42;
+        character.animate(t, dt, false, support);
+        seek.valueAsNumber = Math.round(t * 1000);
+        $('#legend').textContent = `${modes.shot[0]}　${t.toFixed(2)} s`;
+        if (view === 'grip') {
+          center.copy(support.grip).add(root.position);
+          center.y -= 0.088;
+          center.z -= 0.017;
+          arm.set(0.365, 0.038, -0.102);
+          fov = 42;
+        } else if (view === 'plant') {
+          // Follow the returning wrist too; a locked table camera otherwise
+          // shows empty cloth for the final third of the clip.
+          center.copy(cast[actor]!.rig.position.get('hand_l')!).add(root.position);
+          center.add(v(0.044, -0.003, -0.089));
+          arm.set(0.17, 0.216, -0.288);
+          fov = 42;
+        } else if (view === 'front') {
+          center.set(0, 0.94, 1.25);
+          arm.set(0, 0.04, -1.69);
+          fov = 32;
+        } else if (view === 'above') {
+          center.set(-0.153, 0.99, 1.45);
+          arm.set(0.12, 1.79, -0.01);
+          fov = 41;
+        } else {
+          const upright = Math.max(1 - motion('address', t / 0.61), motion('recover', recovery));
+          center.set(-0.078, 1.03 + 0.24 * upright, 1.37 + 0.046 * upright);
+          arm.set(1.53 + 0.31 * upright, 0.296, -0.705);
+          fov = 42;
+        }
       } else {
-        center.set(plan.tip.x - 0.029, 0.803 + plan.supportY, plan.z - white.y + 0.028);
+        center.set(plan.tip.x - 0.039, 0.786 + plan.supportY, plan.z - white.y + 0.012);
         if (mode === 'rail') {
           center.set(-0.027, 0.877, 1.322);
           arm.set(0.31, 0.249, -0.097);

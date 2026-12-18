@@ -8,9 +8,8 @@ import { build } from 'vite';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRig, stanceBack } from '../../src/render/rig.ts';
-import { cueSupport, bakeBridge, plantBridge } from '../../src/render/bridge.ts';
+import { cueSupport, bakeBridge, poseShaft } from '../../src/render/bridge.ts';
 import { planSupport } from '../../src/render/stance.ts';
-import { visualDraw } from '../../src/render/stroke.ts';
 import { motion } from '../../src/game/motion.ts';
 import { H } from '../../src/game/constants.ts';
 import { script } from '../../src/game/remarks.ts';
@@ -255,13 +254,7 @@ for (const actor of ['mark', 'player']) {
           : t < 2.34
             ? drawAt(power) * (1 - ((t - 2.18) / 0.16) ** 2)
             : -(0.018 + 0.094 * power) * Math.min(1, (t - 2.34) / 0.112) * (1 - rise);
-      const draw = visualDraw(back, plan.reach) + 0.078 * motion('recover', rise);
-      const lift = motion('release', rise);
-      const y = settling * 0.077,
-        z = settling * 0.088 * Math.cos(plan.elevation);
-      axis.position.set(plan.tip.x + 0.016 * lift, plan.tip.y + y + 0.292 * lift, plan.tip.z + z);
-      axis.rotation.x = -plan.elevation - 0.173 * (1 - motion('address', t / 0.58)) + 0.165 * lift;
-      plantBridge(plant, plan, y, z);
+      const { travel: draw } = poseShaft(axis, plant, plan, back, t, settling, rise);
       const support = cueSupport(axis, plant.position, t, draw, plan.edge);
       support.recovery = rise;
       rig.pose(now, 1 / 30, false, support);

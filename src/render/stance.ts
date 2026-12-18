@@ -38,8 +38,8 @@ function clearance(
     const localX = dx * sy - dy * sx - tipX,
       localZ = -dx * sx - dy * sy - z;
     // The brass foot spans 84 mm, while the palm sits left of the shaft.
-    const x = Math.max(0, Math.abs(localX + (rest ? 0 : 0.065)) - (rest ? 0.048 : 0.065));
-    const y = Math.max(0, Math.abs(localZ) - (rest ? 0.008 : 0.091));
+    const x = Math.max(0, Math.abs(localX + (rest ? 0 : 0.058)) - (rest ? 0.048 : 0.095));
+    const y = Math.max(0, Math.abs(localZ) - (rest ? 0.008 : 0.117));
     free = Math.min(free, Math.hypot(x, y) - R - 0.006);
   }
   return free;
@@ -103,14 +103,17 @@ export function planSupport(
   const edge = stanceDepth(white, yaw);
   const nose = behind(white, yaw, tip.x, table.width / 2, table.length / 2);
   const long = edge > 1.25;
-  const prefer = npc ? clamp(edge - 0.76, 0.219, 0.43) : 0.206;
+  // A draw shot needs a lower bridge. Slide back a little on the cloth
+  // rather than burying the index finger in the felt or bending the cue.
+  const natural = npc ? clamp(edge - 0.78, 0.219, 0.43) : 0.206;
+  const prefer = Math.max(natural, clamp((0.032 - tip.y) / Math.max(0.001, s), 0, 0.42));
   const find = (rest: boolean) =>
     bridgeReach(white, balls, yaw, tip.x, tip.z, c, rest ? 0.242 : prefer, rest);
   let reach = find(long);
   // Move the bridge onto the flat part of the rail instead of suspending it in
   // space behind the wooden rim. A close rail also shortens the visible pullback.
   const pocket = !!mouth?.bridgeZ && tip.z + reach * c > nose - 0.094;
-  const rail = pocket || (nose < 0.285 && tip.z + reach * c > nose - 0.066);
+  const rail = pocket || (nose < 0.374 && tip.z + reach * c > nose - 0.13);
   let rest = long && !rail;
   if (rail) {
     const rim = behind(white, yaw, tip.x, 0.771, 1.405);
@@ -133,22 +136,23 @@ export function planSupport(
   const height = tip.y + reach * s;
   const z = tip.z + reach * c;
   const gap = height - base;
-  // For a low rail shot the shaft runs next to the index finger. For a high
-  // bridge, lift the wrist rather than stretching the fingers vertically.
-  const tilt = clamp((gap - 0.047) / 0.079, 0, 0.84);
-  const scale = clamp((gap - 0.082 * Math.sin(tilt)) / (0.039 * Math.cos(tilt)), 0.57, 1.22);
-  // Roll the V out to the side when playing low. On a full-body shot the
-  // wrist cannot compress below its anatomical minimum, unlike the cutaway.
-  const palm = npc ? 0.0265 - 0.008 * clamp((gap - 0.034) / 0.008, 0, 1) : 0.0305 - 0.0112 * scale;
-  const side = rail ? -0.027 - clamp(0.135 - z, 0, 0.021) : rest ? 0 : -palm;
-  // Bound the rotating fingertips of both baked gloves (98 mm forward,
-  // 40 mm below the V). At a high rail this is not the shaft centreline.
-  const blocked = rail ? -clearance(white, balls, yaw, tip.x + side, z, false) : 0;
-  const floor = base + 0.001 + clamp(2 * blocked, 0, 2 * R - base);
-  const supportY = rail
-    ? Math.max(height, floor + 0.04 * scale * Math.cos(tilt) + 0.098 * Math.sin(tilt))
-    : height;
-  const closeUp = rest || rail || elevation > 0.2 || gap > 0.062 || reach < prefer - 0.06;
+  // Pivot a raised bridge about the planted fingertip pads. For a low
+  // rail shot the wood carries the shaft; a tucked thumb guides its side.
+  const tucked = rail || gap < 0.0308;
+  const nominal = tucked ? 0.016 : clamp(gap, 0.032, 0.056);
+  const pad = tucked ? 0.101 : 0.106;
+  const tilt = Math.asin(clamp(gap / Math.hypot(nominal, pad), 0, 1)) - Math.atan2(nominal, pad);
+  const blocked = rail ? -clearance(white, balls, yaw, tip.x, z, false) : 0;
+  const floor = base + clamp(2 * blocked, 0, 2 * R - base);
+  const supportY = floor + Math.max(nominal, gap);
+  const scale = clamp(nominal / 0.04, 0.57, 1.22);
+  const closeUp =
+    rest ||
+    tucked ||
+    elevation > 0.123 ||
+    gap > 0.056 ||
+    reach < natural - 0.01 ||
+    reach > natural + 0.105;
   return {
     tip,
     edge,
@@ -158,11 +162,12 @@ export function planSupport(
     pocket,
     closeUp,
     base,
-    tilt,
+    nominal,
+    tucked,
+    tilt: Math.max(0, tilt),
     scale,
     height,
     z,
-    side,
     supportY,
     elevation,
   };

@@ -399,6 +399,18 @@ def build(actor,source):
         hand=np.array([bool(re.match(r'hand|index|middle|ring|pinky|thumb',k)) for k in rig])
         skin_mesh=studio.refine((body,uv,visible,weights),weights[:,hand].sum(1)>.01)
         uniform=studio.refine(meshes[suit],meshes[suit][0][:,1]>.8,True)
+        if actor=='mark':
+            # Pull back and taper the left cuff under the watch. Preserve the
+            # original skin ring and fabric topology in both distance levels.
+            wrist=joints['hand_l']
+            axis=joints['lowerarm_l']-wrist
+            axis/=np.linalg.norm(axis)
+            delta=(uniform[0]-origin)*transform-wrist
+            length=delta@axis
+            radial=delta-length[:,None]*axis
+            influence=np.clip((.124-length)/.118,0,1)
+            influence[(length<-.03)|(np.linalg.norm(radial,axis=1)>.068)]=0
+            uniform[0][:]+=influence[:,None]*(.022*axis-.235*radial)/transform
         ao,cloth_ao=studio.bake((skin_mesh,uniform),origin,transform)
         p,uv,tri,w=skin_mesh
         head=p[tri[:,:,0],1].max(1)>body[:13380,1].max()-2.64

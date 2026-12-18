@@ -13,7 +13,7 @@ import { initSync } from '../vendor/openbilliards/pool_wasm.js';
 import { createEngine } from '../src/game/physicsClient.ts';
 import { makeRimProbe } from '../src/game/rim.ts';
 import { planSupport } from '../src/render/stance.ts';
-import { bakeBridge, cueSupport, plantBridge } from '../src/render/bridge.ts';
+import { bakeBridge, cueSupport, plantBridge, poseShaft } from '../src/render/bridge.ts';
 import { H, R } from '../src/game/constants.ts';
 import { drawAt } from '../src/game/practice.ts';
 const v = (...p) => new T.Vector3(...p);
@@ -135,7 +135,10 @@ for (const actor of ['player', 'mark']) {
     const points = position.array.slice();
     assert.ok(position.count > 4800 && position.count < 10500);
     assert.ok(bridgeCover.array.includes(0) && bridgeCover.array.includes(1));
-    const box = new T.Box3().setFromObject(hand);
+    // The default conservative bounds now include all three alternative
+    // bridges. Measure the displayed neutral pose, not their union.
+    assert.equal(skin.morphTargetInfluences.length, 3);
+    const box = new T.Box3().setFromObject(hand, true);
     assert.ok(box.min.x > -0.45 && box.max.x < 0.06);
     assert.ok(box.min.y > -0.045 && box.min.y < -0.028, `hand height ${box.min.y}`);
     assert.ok(box.min.z < -0.055 && box.max.z > 0.3);
@@ -224,9 +227,8 @@ test('both actual glove meshes clear the white, shaft and rail at side and corne
         plantBridge(hand, plan);
         hand.updateMatrixWorld(true);
         for (const mesh of hand.children) {
-          const pos = mesh.geometry.attributes.position;
           for (const index of new Set(mesh.geometry.index.array)) {
-            point.fromBufferAttribute(pos, index).applyMatrix4(mesh.matrixWorld);
+            mesh.getVertexPosition(index, point).applyMatrix4(mesh.matrixWorld);
             gap = Math.min(gap, point.distanceTo(centre) - R);
             assert.ok(point.y > 0.046, `glove touches rail at ${point.y}`);
             assert.ok(Math.abs(point.x - plan.tip.x) > 0.007, 'glove passes through shaft');
@@ -383,47 +385,204 @@ for (const actor of ['mark', 'player']) {
       `minimum radial distance: ${(nearest.l * 1000).toFixed(2)} / ${(nearest.r * 1000).toFixed(2)} mm`,
     );
   });
-  test(`${actor}: during the actual address, the elbow cannot flip and the open hand stays above cloth`, async (t) => {
+  test(`${actor}: the grip pivots on leather, with the head and bridge still through contact`, async (t) => {
+    const { scene, rig } = await asset(actor);
+    const joint = (n) => rig.bone(n).getWorldPosition(v());
+    const at = (draw) => {
+      const target = stance(0.837, draw, 0, 0.047);
+      rig.pose(1, 1 / 60, false, target);
+      scene.updateMatrixWorld(true);
+      const elbow = joint('lowerarm_l');
+      const arm = joint('lowerarm_r').sub(joint('hand_r'));
+      const normal = v(0, Math.sin(0.047), Math.cos(0.047));
+      const toShaft = (p) =>
+        p
+          .sub(v(0, H + R, 0))
+          .applyAxisAngle(v(1, 0, 0), 0.047)
+          .sub(v(0, 0, R + draw));
+      const contact = toShaft(joint('middle_02_r'));
+      assert.ok(contact.z > 1.052 && contact.z < 1.362, 'fingers belong on the leather wrap');
+      const thumb = joint('thumb_03_r').sub(joint('thumb_02_r'));
+      assert.ok(-thumb.y > Math.abs(thumb.z) * 1.35, 'thumb points down, not towards the ferrule');
+      const tip = (digit) => {
+        const b = rig.bone(digit);
+        return b.localToWorld(v().fromArray(b.userData.tipOffset));
+      };
+      return {
+        head: joint('eye_l').lerp(joint('eye_r'), 0.5),
+        palm: joint('hand_l'),
+        thumb: tip('thumb_03_l'),
+        finger: tip('index_03_l'),
+        left: T.MathUtils.radToDeg(joint('upperarm_l').sub(elbow).angleTo(joint('hand_l').sub(elbow))),
+        right: T.MathUtils.radToDeg(arm.angleTo(normal)),
+        hold: contact.z,
+        pinky: toShaft(tip('pinky_03_r')),
+        elbow: joint('lowerarm_r'),
+      };
+    };
+    const impact = at(0),
+      back = at(drawAt(1));
+    assert.ok(Math.abs(impact.head.x) < 0.009 && impact.head.y < H + 0.27);
+    assert.ok(impact.left > 130 && impact.left < 172);
+    assert.ok(Math.abs(impact.right - 90) < 5);
+    assert.ok(impact.pinky.y - back.pinky.y > 0.008, 'little finger uncurls on the backswing');
+    assert.ok(back.elbow.distanceTo(impact.elbow) < 0.048);
+    for (const draw of [-0.08, 0.05, 0.1, 0.15, drawAt(1)]) {
+      const pose = at(draw);
+      for (const key of ['head', 'palm', 'thumb', 'finger'])
+        assert.ok(pose[key].distanceTo(impact[key]) < 0.0001, key);
+      assert.ok(Math.abs(pose.hold - impact.hold) < 0.011, 'grip must travel with the cue');
+    }
+    t.diagnostic(
+      `front elbow ${impact.left.toFixed(1)}°, forearm to shaft ${impact.right.toFixed(1)}°, grip ${(impact.hold * 1000).toFixed(1)} mm from tip`,
+    );
+  });
+  test(`${actor}: both sides of the V guide the shaft and all four pads touch the cloth at different heights`, async (t) => {
+    const { scene, rig, parts } = await asset(actor);
+    const hand = bakeBridge(scene, rig),
+      axis = new T.Group(),
+      sk = parts.skin;
+    const point = v(),
+      X = v(1, 0, 0),
+      white = { id: 0, x: 0, y: -0.68 };
+    const { skinIndex } = sk.geometry.attributes;
+    const names = Array.from(
+      { length: skinIndex.count },
+      (_, i) => sk.skeleton.bones[skinIndex.getX(i)].name,
+    );
+    let high = 0,
+      worst = 0,
+      closest = Infinity;
+    for (const [tipUp, elevation] of [
+      [-0.47, 0.078],
+      [0, 0.047],
+      [0.46, 0.025],
+      [0.25, 0.073],
+    ]) {
+      const plan = planSupport(white, [white], { yaw: 0, tipUp, tipRight: 0 }, elevation, true);
+      assert.ok(!plan.closeUp, `expected the full-body bridge for ${tipUp}`);
+      poseShaft(axis, hand, plan, 0, 1);
+      const target = cueSupport(axis, hand.position, 1, 0, plan.edge);
+      rig.pose(1, 0, false, target);
+      scene.updateMatrixWorld(true);
+      hand.updateMatrixWorld(true);
+      const pads = { index: 1, middle: 1, ring: 1, pinky: 1, hand: 1 };
+      const gap = { index: 1, thumb: 1 };
+      for (let i = 0; i < names.length; i++) {
+        const n = names[i];
+        if (!n.endsWith('_l')) continue;
+        sk.getVertexPosition(i, point);
+        const digit = n.split('_')[0];
+        point.y -= H;
+        if (digit in pads && (digit === 'hand' || n.endsWith('_03_l')))
+          pads[digit] = Math.min(pads[digit], point.y);
+        point.sub(axis.position).applyAxisAngle(X, elevation);
+        const d = Math.hypot(point.x, point.y);
+        if ((digit === 'index' && point.x < 0) || (digit === 'thumb' && point.x > 0))
+          gap[digit] = Math.min(gap[digit], d);
+      }
+      for (const [digit, h] of Object.entries(pads)) {
+        assert.ok(
+          h >= -0.0002 && h < (digit === 'hand' ? 0.003 : 0.0024),
+          `${digit} pad ${h} at ${tipUp}`,
+        );
+        if (digit !== 'hand') high = Math.max(high, h);
+      }
+      for (const d of Object.values(gap)) {
+        assert.ok(d > 0.007 && d < 0.0105, `V clearance ${d}`);
+        worst = Math.max(worst, d);
+      }
+      // Use the actual morphed camera mesh, not its neutral position buffer.
+      let near = 1,
+        floor = 1;
+      for (const mesh of hand.children)
+        for (let j = 0; j < mesh.geometry.attributes.position.count; j++) {
+          mesh.getVertexPosition(j, point).applyMatrix4(mesh.matrixWorld);
+          floor = Math.min(floor, point.y);
+          point.sub(axis.position).applyAxisAngle(X, elevation);
+          near = Math.min(near, Math.hypot(point.x, point.y));
+        }
+      closest = Math.min(near, closest);
+      assert.ok(near > 0.007 && near < 0.0105, `camera bridge ${near}`);
+      assert.ok(floor >= -0.0002 && floor < 0.0015, `camera hand height ${floor}`);
+      assert.equal(hand.scale.y, 1);
+    }
+    t.diagnostic(
+      `highest fingertip pad ${(high * 1000).toFixed(2)} mm, furthest V side ${(worst * 1000).toFixed(2)} mm from axis, nearest close-up radius ${(closest * 1000).toFixed(2)} mm`,
+    );
+  });
+  test(`${actor}: address and recovery clear the shaft, cloth and rail without elbow flips`, async (t) => {
     const { scene, rig, parts } = await asset(actor);
     const point = v(),
       axis = new T.Group(),
-      plant = new T.Group();
+      plant = new T.Group(),
+      X = v(1, 0, 0);
     const white = { id: 0, x: 0, y: -0.68 };
-    const plan = planSupport(white, [white], { tipRight: 0, tipUp: 0, yaw: 0 }, 0.047, true);
+    const aim = { tipRight: 0, tipUp: 0, yaw: 0, power: 0.8 };
+    const plan = planSupport(white, [white], aim, 0.047, true);
+    assert.ok(!plan.closeUp);
     const joint = (n) => rig.bone(n).getWorldPosition(v());
     let previous,
       travel = 0,
-      low = 1;
-    for (let i = 0; i <= 42; i++) {
+      low = 1,
+      clearance = 1,
+      head = 0,
+      rail = 1;
+    for (let i = 0; i <= 216; i++) {
       const time = i / 60,
-        settle = 1 - motion('plant', time / 0.56),
-        rise = 0.173 * (1 - motion('address', time / 0.58));
-      const y = 0.077 * settle,
-        z = settle * 0.088 * Math.cos(0.047);
-      axis.rotation.x = -0.047 - rise;
-      axis.position.set(plan.tip.x, plan.tip.y + y, plan.tip.z + z);
-      plantBridge(plant, plan, y, z);
-      const target = cueSupport(axis, plant.position, time, 0.024, plan.edge);
+        post = time - 2.34;
+      const recovery = T.MathUtils.smoothstep(post, 0.245, 1.25);
+      const draw =
+        time < 2.18
+          ? rehearsalDraw(aim, time)
+          : post < 0
+            ? drawAt(aim.power) * (1 - ((time - 2.18) / 0.16) ** 2)
+            : -0.09 * Math.min(1, post / 0.11) * (1 - recovery);
+      const { travel: distance } = poseShaft(
+        axis,
+        plant,
+        plan,
+        draw,
+        time,
+        1 - motion('plant', time / 0.56),
+        recovery,
+      );
+      const target = cueSupport(axis, plant.position, time, distance, plan.edge);
+      target.recovery = recovery;
       rig.pose(time, 1 / 60, false, target);
       scene.updateMatrixWorld(true);
-      const elbow = joint('lowerarm_r');
-      if (previous) travel = Math.max(travel, elbow.distanceTo(previous));
-      previous = elbow;
-      for (let k = 0; k < parts.skin.geometry.attributes.position.count; k++) {
-        parts.skin.getVertexPosition(k, point);
-        if (point.z < plan.edge && point.y > 0.6) low = Math.min(low, point.y);
-      }
+      if (i === 42) head = joint('head').y;
+      const elbows = [joint('lowerarm_r'), joint('lowerarm_l')];
+      if (previous)
+        travel = Math.max(travel, elbows[0].distanceTo(previous[0]), elbows[1].distanceTo(previous[1]));
+      previous = elbows;
+      assert.ok(joint('hand_r').distanceTo(target.grip) < 0.002);
+      if (i > 42 && i < 126 && i % 10) continue;
+      for (const mesh of [parts.skin, parts.uniform, parts.face])
+        for (let k = 0; k < mesh.geometry.attributes.position.count; k++) {
+          mesh.getVertexPosition(k, point);
+          if (point.z < plan.edge && point.y > 0.6) low = Math.min(low, point.y);
+          if (point.z >= 0.637 && point.z < 0.725 && point.y > 0.6) rail = Math.min(rail, point.y - H);
+          point.y -= H;
+          point.sub(axis.position).applyAxisAngle(X, -axis.rotation.x);
+          const z = point.z - distance;
+          if (z < 0 || z > 1.482) continue;
+          const radius =
+            z < 0.743
+              ? 0.0062 + (0.0046 * Math.max(0, z - 0.023)) / 0.72
+              : z < 1.052
+                ? 0.0133
+                : 0.0133 + (0.0013 * (z - 1.052)) / 0.31;
+          clearance = Math.min(clearance, Math.hypot(point.x, point.y) - radius);
+        }
     }
-    const head = joint('head').y,
-      back = stance(0.8, 0.024);
-    back.time = 3.59;
-    back.recovery = 1;
-    rig.pose(4, 1 / 60, false, back);
     assert.ok(joint('head').y > head + 0.38);
     t.diagnostic(
-      `max elbow travel ${(travel * 1000).toFixed(1)} mm/frame; minimum surface ${(low * 1000).toFixed(2)} mm`,
+      `max elbow travel ${(travel * 1000).toFixed(1)} mm/frame; minimum surface ${(low * 1000).toFixed(2)} mm, shaft margin ${(clearance * 1000).toFixed(2)} mm`,
     );
     assert.ok(travel < 0.039);
     assert.ok(low >= H - 0.001);
+    assert.ok(rail > 0.0465, `rail ${rail}`);
+    assert.ok(clearance > 0, `shaft clearance ${clearance}`);
   });
 }

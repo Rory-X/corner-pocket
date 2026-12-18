@@ -14,6 +14,14 @@
 - **对白**：[voice.py](voice.py) 从本地 16 条马克录音提取低、中、高频能量，采样率 25 Hz，每帧 3 个 4 位值；[expression.ts](../../src/render/expression.ts) 对齐配音播放速率与启动延时，叠加唇形、左右眉眼、眨眼、颌部和微笑。音量不影响口型。没有运行时麦克风输入或音素识别。自动跟拍开启、未要求减少动态效果时，在回合间允许短暂反应近景，走位、瞄准、指袋或回看优先。
 - **背景**：店员 `host.glb`、卡座 `regular.glb` 和副桌 `visitor.glb` 保留原来的 53 关节、5 种材质、5,771 / 6,193 / 6,699 个三角形，按视锥及 20 Hz 限频更新。
 
+## 握杆与手架复核 · 1.1.1
+
+[手部姿势](../../src/render/handPose.ts)将两套骨架分别适配到 32、40、56 mm 的开放式支撑高度和 16 mm 的贴库侧托。数值是本项目从台面或库顶量到杆轴的动画控制点，不是台球规则。普通球位的杆身从食指、拇指之间经过，掌根和指腹留在台面；低杆必要时把支撑点向后移。玩家近景复用相同骨骼的四套手型，加载时提取，镜头内按高度混合，不靠压扁手掌调高低。前手出入、杆身降落和抬起错开。后手用握杆和后摆两套关节角插值，手腕绕握把转动。
+
+真人参考：Dr. Dave 与 Mason King 的 [Stroke Tuneup](https://drdavepoolinfo.com/bd_articles/BD_StrokeChecklist.pdf#page=2)（《Billiards Digest》2008 年 5 月，第 47–48 页，含开放式手架及正、侧面照片）以及 Dr. Dave 的 [Pool Grip Technique Advice](https://drdavepoolinfo.com/faq/grip/technique/)。三维动作调研：[Snooker 19 1.03](https://store.steampowered.com/news/posts/?appgroupname=Snooker+19&appids=887800&enddate=1573059453&feed=steam_community_announcements) 的人物与手势更新说明，WondAR Studios 的 [Billiards shot](https://www.fab.com/listings/dd6416d8-44c9-4d9e-b072-e7c51db400a2?lang=en) 素材说明。仅作动作研究，未购买或打包其资产。
+
+用“完整出杆 → 触球帧”停在 2.34 秒，按“沿杆”查视线，“俯看”查左肘和肩线，“握把”查拇指和后两指，“手架”查虎口和指腹。切换角色或机位不重置这一帧。拖动进度条、左右键每次 1/60 秒，空格暂停/继续；“架杆手”与“贴库”另看游戏的手部特写。测试中代表性中杆握点在杆尖后 1.174 m，前臂与杆轴夹角马克 86.5°、主角 89.4°。指腹、掌根和杆身距离按蒙皮顶点测量，并不是连续三角形碰撞证明。
+
 ## 仅修改美术时重建
 
 在仓库根目录使用 Node 24、Python 3.12、NumPy、Pillow、FFmpeg 和 Blender 5.2 LTS。先按仓库说明 `npm ci`。`CP_BLENDER` 可以指定其他本机 Blender 程序路径。仅用内置 glTF 导入器；不执行下载包里的程序。首次运行 `python tools/characters/build.py --leads --fetch` 按 [来源清单](sources.json) 下载固定版数据到 `.scratch/model` 并逐项校验 SHA-256；约 281 MB。缓存完整时不加 `--fetch`，仅重做背景加 `--background` 代替 `--leads`。FFmpeg、Pillow、Blender 等版本会影响二进制产物。许可见 [署名](../../public/licenses/CREDITS.md)。

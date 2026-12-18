@@ -67,7 +67,7 @@ export function expression(model: T.Object3D, bones: Map<string, T.Bone>) {
       smirk = type === 'tease' ? talk : type === 'nod' ? 0.52 * talk : 0;
     const look = T.MathUtils.lerp(
       -0.133 + glanceAway * 0.049 + 0.116 * talk,
-      0.247 - 0.185 * lookBack,
+      0.182 - 0.21 * lookBack,
       focus,
     );
     const convergence = 0.012 + focus * (0.003 + 0.026 * lookBack);

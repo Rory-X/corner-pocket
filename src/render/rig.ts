@@ -1,3 +1,4 @@
+import { shotHands } from './handPose.ts';
 import { motion } from '../game/motion.ts';
 import { expression } from './expression.ts';
 import { footwork } from './footwork.ts';
@@ -31,11 +32,14 @@ export type Support = {
   bridge: T.Vector3;
   depth: number;
   elevation: number;
+  arch?: number;
+  rail?: boolean;
+  pull?: number;
   recovery?: number;
   pursuit?: number;
 };
 
-export const stanceBack = (depth: number) => T.MathUtils.clamp(depth + 0.223, 1.083, 1.48);
+export const stanceBack = (depth: number) => T.MathUtils.clamp(depth + 0.277, 1.27, 1.46);
 
 /** Analytic joint target in actor space, not the table simulation. Saturate at
  * full extension rather than scaling a limb or moving the shaft to meet a hand. */
@@ -99,14 +103,40 @@ export function createRig(model: T.Object3D) {
     rotation.get(name)!.copy(global);
     return locate(name);
   }
-  function limb(names: [string, string, string], target: T.Vector3, pole: T.Vector3, tip: T.Quaternion) {
+  function limb(
+    names: [string, string, string],
+    target: T.Vector3,
+    pole: T.Vector3,
+    tip: T.Quaternion,
+    roll = 0,
+  ) {
     const [top, mid, last] = names;
     const a = bone(mid).position,
       b = bone(last).position,
       origin = locate(top);
+    // A soft reach near extension avoids the sudden elbow lock as a
+    // stretching hand approaches the bed. Never scale the bones.
+    if (roll > 0) {
+      const distance = target.distanceTo(origin);
+      const soft = 0.014 - 0.009 * T.MathUtils.smoothstep(roll, 0.8, 1);
+      const start = a.length() + b.length() - soft;
+      if (distance > start) {
+        const length = start + soft * (1 - Math.exp((start - distance) / soft));
+        target.lerp(origin, 1 - length / distance);
+      }
+    }
     const { joint, end } = solveLimb(origin, target, pole, a.length(), b.length());
     orient(top, q().setFromUnitVectors(a.clone().normalize(), joint.clone().sub(origin).normalize()));
-    orient(mid, q().setFromUnitVectors(b.clone().normalize(), end.clone().sub(joint).normalize()));
+    const ray = end.clone().sub(joint).normalize();
+    const fore = q().setFromUnitVectors(b.clone().normalize(), ray);
+    if (roll > 0) {
+      // Carry pronation back through the forearm instead of twisting the wrist seam.
+      const rolled = q()
+        .setFromUnitVectors(b.clone().applyQuaternion(tip).normalize(), ray)
+        .multiply(tip);
+      fore.slerp(rolled, 0.82 * roll);
+    }
+    orient(mid, fore);
     return orient(last, tip);
   }
   const knuckles = (s: string) =>
@@ -120,13 +150,7 @@ export function createRig(model: T.Object3D) {
   });
   const spine = ['spine_01', 'spine_02', 'spine_03'];
   const digits = ['index', 'middle', 'ring', 'pinky'];
-  // Fit the relaxed wrap to a 28 mm butt. Pinky and index are shallower
-  // than the middle two fingers. Aim and wrist share the elevation frame.
-  const wrap = [0.5698, 0.6942, 0.7638, 0.5441],
-    bend = [1.0971, 1.207, 0.9425, 0.9748];
-  const shootingHand = angles(0.2171, -0.0239, 0.0441)
-    .multiply(frame(v(0, 0, -1), v(0.099, -1, 0)))
-    .multiply(hands[1].base);
+  let playHand: ReturnType<typeof shotHands> | undefined;
   const carry = v(),
     chalkPoint = v(),
     cueDirection = v();
@@ -151,10 +175,16 @@ export function createRig(model: T.Object3D) {
     const age = shot?.time ?? 0,
       recovery = shot?.recovery ?? 0;
     const lean = shot ? motion('address', age / 0.61) * (1 - motion('recover', recovery)) : 0;
-    const contact = shot ? motion('plant', age / 0.53) * (1 - motion('release', recovery)) : 0;
+    // Lead with the bridge. The shaft lowers into an already open V, and
+    // lifts free before the thumb unfolds on the return trip.
+    const approach = T.MathUtils.smoothstep(age, -0.055, 0.486);
+    const departure = motion('release', recovery);
+    const contact = shot ? approach * (1 - T.MathUtils.smoothstep(recovery, 0.19, 0.92)) : 0;
+    const spread = T.MathUtils.smoothstep(contact, 0.045, 0.72);
     const reach = shot ? motion('shoulder', age / 0.61) * (1 - motion('recover', recovery)) : 0;
-    const lift = shot ? Math.min(0.38, shot.elevation * 0.79) : 0;
+    const lift = shot ? T.MathUtils.clamp(shot.elevation * 0.79, 0.025, 0.38) : 0;
     const depth = shot ? stanceBack(shot.depth) : 0;
+    const railReach = shot ? 1 - T.MathUtils.smoothstep(shot.depth, 0.6, 0.82) : 0;
     const gaitState = gait(!background && !shot ? root : undefined, dt, walk);
     const effort = walk ? (gaitState ? Math.min(1, gaitState.speed / 1.3) : 1) : 0;
     swing = shot ? 0 : T.MathUtils.damp(swing, effort, 13, dt);
@@ -176,21 +206,21 @@ export function createRig(model: T.Object3D) {
     const pitch =
       background?.pitch ??
       (shot
-        ? 0.36 - 0.25 * recovery + lean * (1 - lift)
+        ? 0.36 - 0.25 * recovery + lean * (1.093 - lift * 1.95)
         : 0.055 + 0.052 * swing + 0.015 * weight + 0.081 * chalk);
     const settle = motion('settle', age / 0.73) * (1 - recovery);
     orient('Root', identity);
     pelvis.position.copy(home);
     pelvis.position.y += shot
-      ? -0.029 - 0.049 * lean
+      ? -0.029 - (player ? 0.032 : 0.054) * lean
       : 0.006 * breath - 0.029 * Math.abs(step) - 0.014 - 0.005 * weight;
     if (background) pelvis.position.y = background.hips + 0.005 * breath;
     if (shot) {
       pelvis.position.x = -0.247 + 0.024 * (1 - lean);
-      pelvis.position.z += depth + 0.026 * (1 - lean);
+      pelvis.position.z += depth + 0.026 * (1 - lean) - railReach * lean * 0.044;
     } else pelvis.position.x += 0.017 * balance + 0.026 * weight;
     const base = angles(
-      -pitch * 0.54,
+      -pitch * (shot ? 0.65 : 0.54),
       shot ? -0.105 - 0.045 * lean : 0.065 * step + 0.034 * weight,
       shot ? -0.03 * lean : 0.028 * balance - 0.023 * weight,
     );
@@ -211,7 +241,7 @@ export function createRig(model: T.Object3D) {
     }
     orient('pelvis', base);
     const chest = shot
-      ? frame(v(0.82, 0.42 * reach, 0.36 * reach), v(0.106 + 0.199 * lean, cos(pitch), -sin(pitch)))
+      ? frame(v(0.82, 0.49 * reach, 0.38 * reach), v(0.106 + 0.299 * lean, cos(pitch), -sin(pitch)))
       : angles(
           -pitch - 0.012 * breath,
           -0.093 * step + 0.042 * check + 0.08 * chalk,
@@ -222,7 +252,7 @@ export function createRig(model: T.Object3D) {
     orient(
       'neck_01',
       shot
-        ? angles(-0.23 + (-0.65 + 0.23 * lift) * lean, -0.067 * lean)
+        ? angles(-0.23 + (-1.32 + 0.23 * lift) * lean, -0.47 * lean)
         : angles(-0.126 - 0.12 * chalk, 0.33 * look - 0.034 * step),
     );
     const pursuit = shot ? motion('release', (age - 2.34) / 0.58) : 0;
@@ -233,8 +263,8 @@ export function createRig(model: T.Object3D) {
         ? angles(background.face, background.glance, 0.019 * sin(time * 0.81))
         : shot
           ? angles(
-              -0.239 - 0.184 * settle + lift * 0.31 + 0.121 * pursuit,
-              -0.085 + 0.042 * pursuit + 0.76 * track,
+              -0.239 - 0.053 * settle + lift * 0.31 + 0.121 * pursuit,
+              -0.014 + 0.021 * pursuit + 0.76 * track,
               0.039 * lean,
             )
           : angles(
@@ -265,7 +295,7 @@ export function createRig(model: T.Object3D) {
       const foot = background?.seated
         ? v(sign * 0.134, 0.102, -0.467 + 0.039 * sign)
         : shot
-          ? v(-0.247 + sign * 0.221, 0.078, depth + 0.088 * sign + 0.136)
+          ? v(-0.247 + sign * 0.221, 0.078, depth + 0.052 * sign + 0.162)
           : (shoe?.local ??
             v(
               sign * 0.136,
@@ -283,7 +313,13 @@ export function createRig(model: T.Object3D) {
         chest
           .clone()
           .multiply(
-            angles(0, shot ? 0 : 0.048 * stride, shot ? 0 : sign * (0.022 * breath + 0.075 * chalk)),
+            angles(
+              0,
+              shot ? -0.04 * reach : 0.048 * stride,
+              shot
+                ? (i ? -0.11 : 0.1 - railReach * 0.124) * reach
+                : sign * (0.022 * breath + 0.075 * chalk),
+            ),
           ),
       );
       const joint = locate('upperarm_' + side);
@@ -302,90 +338,56 @@ export function createRig(model: T.Object3D) {
                 joint.y - 0.493 + 0.012 * breath,
                 joint.z - 0.087 + 0.16 * stride,
               );
-      if (shot) {
-        if (bridge) {
-          target.lerp(v(-0.46, joint.y - 0.34, depth - 0.36), 1 - contact);
-          // Travel over the cushion before the fingers spread and land.
-          target.y += 0.205 * contact * (1 - contact);
-        }
+      if (bridge) {
+        target.lerp(v(-0.415, joint.y - 0.31, depth - 0.405), 1 - contact);
+        // Clear the rail, then settle. Return by a lower arc once the
+        // moving shaft has left the bridge and the fingers begin to fold.
+        target.y += (0.44 - 0.116 * departure) * contact * (1 - contact);
       }
       if (action && i === 0) target.lerp(v(-0.44, joint.y - 0.075, joint.z - 0.286), action.lift);
       if (!i && chalk > 0) target.lerp(chalkPoint.clone().add(v(-0.065, -0.056, 0.051)), chalk);
       const pole = shot
         ? grip
-          ? v(1.31 - 1.1 * lean, -0.44 + 1.44 * lean, 0.82 - 0.07 * lean)
-          : v(-1, 0.3, 0.195)
+          ? v(1.31 - 1.404 * lean, -0.44 + 1.44 * lean, 0.82 + 0.18 * lean)
+          : v(-0.81, 0.615 + railReach * 1.48, 0.09)
         : v(sign * 0.36, -0.37, 1);
-      const across = bridge ? v(1, 0, 0.31) : i ? cueDirection.clone().negate() : v(0, 0.65, -1);
-      const forward = bridge ? v(0.31, -0.162, -1) : i ? v(0.12, -0.27, -1) : v(sign * 0.04, -1, -0.52);
+      const across = i ? cueDirection.clone().negate() : v(0, 0.65, -1);
+      const forward = i ? v(0.12, -0.27, -1) : v(sign * 0.04, -1, -0.52);
       if (action && i === 0) forward.lerp(v(-0.4, 0.21, -0.94), action.lift);
       if (!i && chalk > 0) {
         forward.lerp(v(0.72, 0.4, -0.51), chalk);
         across.lerp(v(0.62, -0.74, 0.27), chalk).applyAxisAngle(forward.clone().normalize(), rub * 0.33);
       }
-      const hand = grip
-        ? angles(-shot!.elevation).multiply(shootingHand)
-        : frame(across, forward).multiply(hands[i].base);
-      if (bridge && contact < 1)
-        hand.slerp(frame(v(0, 0.65, -1), v(-0.04, -1, -0.52)).multiply(hands[i].base), 1 - contact);
-      const wrist = limb(['upperarm_' + side, 'lowerarm_' + side, 'hand_' + side], target, pole, hand);
+      const hand = frame(across, forward).multiply(hands[i].base);
+      if (shot) {
+        playHand ??= shotHands(bone, hands, frame);
+        if (bridge) hand.slerp(playHand(true, shot.arch ?? 0, spread, shot.rail), spread);
+        else hand.copy(angles(-shot.elevation)).multiply(playHand(false, shot.pull ?? 0, 1));
+      }
+      const wrist = limb(
+        ['upperarm_' + side, 'lowerarm_' + side, 'hand_' + side],
+        target,
+        pole,
+        hand,
+        bridge ? contact : 0,
+      );
       if (i === 1) {
         carry.copy(wrist).add(carryOffset);
         chalkPoint.copy(carry).addScaledVector(cueDirection, -0.618);
       }
+      if (shot) continue;
       for (let finger = 0; finger < digits.length; finger++) {
-        const curl = grip
-          ? wrap[finger]
-          : i
-            ? 0.7 + finger * 0.032
-            : 0.12 + 0.042 * finger + 0.19 * chalk - 0.079 * (action?.lift ?? 0);
-        const axis = hands[i].across;
+        const curl = i
+          ? 0.7 + finger * 0.032
+          : 0.12 + 0.042 * finger + 0.19 * chalk - 0.079 * (action?.lift ?? 0);
         for (let k = 1; k <= 3; k++) {
           const b = bone(`${digits[finger]}_0${k}_${side}`);
-          if (bridge) {
-            const name = b.name;
-            const direction = v(0.06 - 0.132 * finger, k === 1 ? -0.411 : k === 2 ? -0.318 : -0.132, -1);
-            const next =
-              k < 3
-                ? bone(`${digits[finger]}_0${k + 1}_${side}`).position
-                : v().fromArray(b.userData.tipOffset);
-            const align = q().setFromUnitVectors(
-              next.clone().applyQuaternion(hand).normalize(),
-              direction.normalize(),
-            );
-            const relaxed = rotation
-              .get(b.parent!.name)!
-              .clone()
-              .multiply(q().setFromAxisAngle(axis, -curl));
-            orient(name, relaxed.slerp(align.multiply(hand), contact));
-          } else
-            b.quaternion.setFromAxisAngle(
-              axis,
-              sign * (k === 1 ? curl : curl * (grip ? bend[finger] : 1.13)),
-            );
+          b.quaternion.setFromAxisAngle(hands[i].across, sign * (k === 1 ? curl : curl * 1.13));
         }
       }
-      if (bridge) {
-        for (let k = 1; k <= 3; k++) {
-          const name = `thumb_0${k}_l`;
-          const next =
-            k < 3 ? bone(`thumb_0${k + 1}_l`).position : v().fromArray(bone(name).userData.tipOffset);
-          const direction =
-            k === 1 ? v(0.79, -0.96, -0.48) : k === 2 ? v(0.68, 0.012, -1) : v(0.157, 0.068, -1);
-          const bent = q()
-            .setFromUnitVectors(next.clone().applyQuaternion(hand).normalize(), direction.normalize())
-            .multiply(hand);
-          orient(name, hand.clone().slerp(bent, contact));
-        }
-      } else if (grip) {
-        bone('thumb_01_r').rotation.set(0.1865, 0.0692, 0.1896);
-        bone('thumb_02_r').rotation.set(0.0539, 0.1414, -0.1585);
-        bone('thumb_03_r').quaternion.identity();
-      } else {
-        bone('thumb_01_' + side).rotation.set(0.11, sign * 0.05, sign * 0.26);
-        bone('thumb_02_' + side).quaternion.identity();
-        bone('thumb_03_' + side).quaternion.identity();
-      }
+      bone('thumb_01_' + side).rotation.set(0.11, sign * 0.05, sign * 0.26);
+      bone('thumb_02_' + side).quaternion.identity();
+      bone('thumb_03_' + side).quaternion.identity();
     }
     return carry;
   }

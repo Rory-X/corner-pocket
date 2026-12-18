@@ -1,17 +1,70 @@
+import { bridgePhase, bridgeWrist, gripPhase, gripWrist } from './handPose.ts';
 import type { planSupport } from './stance.ts';
 import * as T from 'three';
+import { motion } from '../game/motion.ts';
+import { visualDraw } from './stroke.ts';
 import { H } from '../game/constants.ts';
 import { stanceBack, type Support, type createRig } from './rig.ts';
 
-// Wrist offset from the V between index and thumb, in metres. Both the full
-// skinned character and the cue-camera detail use this same contact point.
-export const wristFromBridge = new T.Vector3(-0.073, 0.017, 0.106);
+// Bake the same arch keys once for the cue camera, independently of the
+// character's live skeleton. Mix on the GPU; never scale the entire palm
+// or the watch just to change the height of the V.
+export class BridgeDetail extends T.Group {
+  watch?: T.Object3D;
+  shape(phase: number, rail: boolean, height: number) {
+    for (const part of this.children) {
+      if (!(part instanceof T.Mesh) || !part.morphTargetInfluences) continue;
+      const weights = part.morphTargetInfluences;
+      weights[0] = rail ? 0 : Math.max(0, -phase);
+      weights[1] = rail ? 0 : Math.max(0, phase);
+      weights[2] = rail ? 1 : 0;
+    }
+    if (this.watch) {
+      const wrist = bridgeWrist(phase, rail);
+      this.watch.position.copy(wrist);
+      this.watch.position.y -= height;
+      this.watch.rotation.set(
+        rail ? -0.075 : -0.15 - phase * 0.09,
+        -0.33,
+        rail ? 0 : 0.058 + 0.065 * phase,
+        'YXZ',
+      );
+    }
+  }
+}
 
-// Shared by the detailed character cutout and the procedural fallback.
 export function plantBridge(hand: T.Object3D, plan: ReturnType<typeof planSupport>, lift = 0, back = 0) {
-  hand.position.set(plan.tip.x + plan.side, plan.supportY + lift, plan.z + back);
-  hand.scale.y = plan.scale;
+  hand.position.set(plan.tip.x, plan.supportY + lift, plan.z + back);
   hand.rotation.x = -plan.tilt;
+  if (hand instanceof BridgeDetail) {
+    const phase = bridgePhase(plan.height - plan.base);
+    hand.shape(phase, plan.tucked, plan.nominal);
+  } else hand.scale.y = plan.scale;
+}
+
+/** The game, the Blender sampler and the contact checks all use the same
+ * shaft. The bridge lands first and releases last. Don't carry the moving
+ * cue's initial offset through to the planted wrist of a full-body actor. */
+export function poseShaft(
+  axis: T.Object3D,
+  hand: T.Object3D,
+  plan: ReturnType<typeof planSupport>,
+  draw: number,
+  time?: number,
+  settling = 0,
+  recovery = 0,
+) {
+  const { tip, elevation, reach } = plan;
+  const full = time !== undefined && !plan.closeUp;
+  const placeY = settling * Math.max(0.077, 0.088 * Math.sin(elevation) + 0.01);
+  const placeZ = settling * 0.088 * Math.cos(elevation);
+  const descent = full ? 0.077 * (1 - T.MathUtils.smoothstep(time, 0.28, 0.565)) : placeY;
+  const raised = full ? 0.173 * (1 - motion('address', time / 0.58)) : 0;
+  const lift = motion('release', recovery * 1.36);
+  axis.position.set(tip.x + 0.016 * lift, tip.y + descent + 0.292 * lift, tip.z + placeZ);
+  axis.rotation.x = -elevation - raised + 0.165 * lift;
+  plantBridge(hand, plan, full ? 0 : placeY, full ? 0 : placeZ);
+  return { placeY, placeZ, travel: visualDraw(draw, reach) + 0.078 * motion('recover', recovery) };
 }
 
 // The grip rides the draw. The bridge remains planted relative to the cloth.
@@ -23,11 +76,17 @@ export function cueSupport(
   depth: number,
 ): Support {
   axis.updateMatrix();
-  const grip = new T.Vector3(0.0264, 0.0961, stanceBack(depth) - 0.103 + draw).applyMatrix4(axis.matrix);
+  const pull = gripPhase(draw);
+  const grip = gripWrist(pull);
+  grip.z += Math.min(1.309, stanceBack(depth) - 0.096) + draw;
+  grip.applyMatrix4(axis.matrix);
   grip.y += H;
-  const bridge = point.clone().add(wristFromBridge);
-  bridge.y = H + Math.max(0.057, bridge.y);
-  return { time, grip, bridge, depth, elevation: -axis.rotation.x };
+  const arch = bridgePhase(point.y);
+  const bridge = bridgeWrist(arch);
+  bridge.x += point.x;
+  bridge.y += H + Math.max(0, point.y - 0.056);
+  bridge.z += point.z;
+  return { time, grip, bridge, depth, elevation: -axis.rotation.x, pull, arch };
 }
 
 function fitGlove(mesh: T.SkinnedMesh, mat: T.MeshStandardMaterial) {
@@ -84,27 +143,35 @@ function fitGlove(mesh: T.SkinnedMesh, mat: T.MeshStandardMaterial) {
         roughnessFactor=mix(roughnessFactor,.787+.046*grain,edge);`,
         );
   };
-  mat.customProgramCacheKey = () => 'bridge-kid-skin-3';
+  mat.customProgramCacheKey = () => 'bridge-kid-skin-4';
 }
 
-/** Bake just the arm visible from the cue camera once. Retain skin, sleeve and
- * UVs from the actual character. The forearm exits toward the near edge of the
- * frame; turning it here doesn't alter the anatomical reach of the full rig. */
-export function bakeBridge(model: T.Object3D, rig: ReturnType<typeof createRig>) {
-  const hand = new T.Group();
-  hand.name = 'Baked bridge hand';
-  const support = new T.Vector3(0, H + 0.04, 0.24);
+/** Sample a pose in the local frame of the guide. The camera-only forearm
+ * extends past the near edge of the frame; the live arm keeps its rest length. */
+function bakeKey(
+  model: T.Object3D,
+  rig: ReturnType<typeof createRig>,
+  arch: number,
+  height: number,
+  rail = false,
+) {
+  const hand = new BridgeDetail();
+  const support = new T.Vector3(0, H + height, 0.28);
+  const wristFromBridge = bridgeWrist(arch, rail);
+  wristFromBridge.y -= height;
   const anchor = support.clone().add(wristFromBridge);
   rig.pose(0, 0, false, {
     time: 1,
     depth: 0.76,
-    grip: new T.Vector3(0.012, 0.975, 1.07),
+    arch,
+    rail,
+    grip: new T.Vector3(0.025, 0.973, 1.197),
     bridge: anchor,
     elevation: 0.045,
   });
   model.updateMatrixWorld(true);
   const elbow = rig.bone('lowerarm_l').getWorldPosition(new T.Vector3()).sub(anchor).normalize();
-  const back = new T.Vector3(-0.37, 0.09, 0.92).normalize();
+  const back = new T.Vector3(-0.45, 0.32, 0.92).normalize();
   const rotate = new T.Quaternion().setFromUnitVectors(elbow, back);
   const vertex = new T.Vector3(),
     turned = new T.Vector3();
@@ -113,7 +180,7 @@ export function bakeBridge(model: T.Object3D, rig: ReturnType<typeof createRig>)
     const mat = mesh.material as T.MeshStandardMaterial;
     if (mat.name !== 'skin' && mat.name !== 'uniform') return;
     const g = mesh.geometry;
-    if (mat.name === 'skin') fitGlove(mesh, mat);
+    if (mat.name === 'skin' && !arch) fitGlove(mesh, mat);
     const { skinIndex, skinWeight, uv, bridgeCover } = g.attributes;
     const forearm = mesh.skeleton.bones.indexOf(rig.bone('lowerarm_l'));
     const keep = mesh.skeleton.bones.map((b: T.Bone) =>
@@ -150,10 +217,10 @@ export function bakeBridge(model: T.Object3D, rig: ReturnType<typeof createRig>)
         let nail = 0;
         if (/^(middle|ring|pinky)_03_l$/.test(name)) {
           const [x, y, z] = name.startsWith('middle')
-            ? [-48, -20, -86]
+            ? [-19, -28, -95]
             : name.startsWith('ring')
-              ? [-76, -18, -79]
-              : [-101, -15, -49];
+              ? [-71, -28, -90]
+              : [-121, -28, -51];
           nail =
             Math.exp(-((vertex.x * 1000 - x) ** 2 / 37 + (vertex.z * 1000 - z) ** 2 / 82)) *
             T.MathUtils.smoothstep(vertex.y * 1000, y - 6, y);
@@ -195,6 +262,24 @@ export function bakeBridge(model: T.Object3D, rig: ReturnType<typeof createRig>)
     hand.add(new T.Mesh(detail, mat));
   });
   if (!hand.children.length) throw new Error('角色缺少架杆手');
+  return hand;
+}
+
+export function bakeBridge(model: T.Object3D, rig: ReturnType<typeof createRig>) {
+  const hand = bakeKey(model, rig, 0, 0.04);
+  hand.name = 'Baked bridge hand';
+  const poses = [
+    bakeKey(model, rig, -1, 0.032),
+    bakeKey(model, rig, 1, 0.056),
+    bakeKey(model, rig, 1, 0.016, true),
+  ];
+  for (const [i, part] of hand.children.entries()) {
+    if (!(part instanceof T.Mesh)) continue;
+    const targets = poses.map((key) => (key.children[i] as T.Mesh).geometry);
+    part.geometry.morphAttributes.position = targets.map((g) => g.attributes.position);
+    part.geometry.morphAttributes.normal = targets.map((g) => g.attributes.normal);
+    part.updateMorphTargets();
+  }
   rig.pose(0, 0, false);
   return hand;
 }

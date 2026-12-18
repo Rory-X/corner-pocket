@@ -41,6 +41,7 @@ const notices = readdirSync('public/licenses')
   .replaceAll('&', '&amp;')
   .replaceAll('<', '&lt;');
 const page = readFileSync('tools/characters/viewer.html', 'utf8')
+  .replaceAll('{{release}}', JSON.parse(readFileSync('package.json', 'utf8')).version)
   .replace('/* inline */', () => css)
   .replace(
     '<script type="module">',

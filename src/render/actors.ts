@@ -1,9 +1,7 @@
 import { wristwatch } from './wardrobe.ts';
-import { motion } from '../game/motion.ts';
 import type { RimProbe } from '../game/rim.ts';
 import { planSupport } from './stance.ts';
-import { visualDraw } from './stroke.ts';
-import { cueSupport, plantBridge, wristFromBridge } from './bridge.ts';
+import { cueSupport, poseShaft, type BridgeDetail } from './bridge.ts';
 import type { makeShooter } from './tailor.ts';
 import * as T from 'three';
 import { H } from '../game/constants.ts';
@@ -15,6 +13,8 @@ import {
   fade,
   flat,
   group,
+  label,
+  lettering,
   rod,
   sphere,
   surface,
@@ -153,11 +153,42 @@ function makeRest(rig: T.Group, axis: T.Group, f: Finishes) {
   }
   return { rest, extension, raise };
 }
+// One soft footprint under the bridge. Tight contact under each fingertip
+// keeps them grounded even at grazing angles, without real-time shadow maps.
+function bridgeShade(parent: Parent) {
+  const map = label(256, 256, (ctx) => {
+    ctx.translate(176, 128);
+    const spot = (x: number, z: number, rx: number, rz: number, opacity: number) => {
+      ctx.save();
+      ctx.translate(x, z);
+      ctx.scale(rx, rz);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, `rgba(1,18,11,${opacity})`);
+      g.addColorStop(1, 'rgba(1,18,11,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    };
+    spot(-54, 19, 121, 107, 0.69);
+    spot(-53, 54, 66, 52, 0.82);
+    for (const [x, z] of [
+      [13, -54],
+      [-19, -93],
+      [-72, -86],
+      [-121, -51],
+    ]) {
+      spot(x, z, 25, 30, 0.47);
+      spot(x, z, 12, 18, 0.86);
+    }
+  });
+  return flat(parent, lettering(map), 0, 0, 0, 0.256, 0.256);
+}
+
 export function makeCue(
   parent: Parent,
   f: Finishes,
   probe: RimProbe,
-  glove?: T.Group,
+  glove?: BridgeDetail,
   fallback?: typeof makeShooter,
 ) {
   const rig = group(parent),
@@ -167,14 +198,13 @@ export function makeCue(
   if (glove) {
     rig.add(glove);
     // Cover the skin / sleeve junction at the same wrist as the full rig.
-    const cuff = wristwatch(glove, f, true);
-    cuff.position.copy(wristFromBridge);
-    cuff.rotation.set(-0.094, -0.38, 0.09, 'YXZ');
+    glove.watch = wristwatch(glove, f, true);
   }
   const mark = fallback?.(rig, f),
     otherHand = mark ? bridgeHand(rig, false) : null;
   const { rest, extension, raise } = makeRest(rig, axis, f);
-  const shadow = flat(rig, fade(0x01180d, 0.57), 0, 0.0009, 0, 0.29, 0.224);
+  const shadow = bridgeShade(rig);
+  const railShadow = flat(rig, fade(0x01180d, 0.57), 0, 0, 0, 0.199, 0.106);
   const streak = flat(rig, fade(0x00140b, 0.51), 0, 0.0008, 0.42, 0.03, 0.95);
   rig.visible = false;
   function pose(
@@ -189,33 +219,15 @@ export function makeCue(
   ) {
     const npc = npcTime !== undefined;
     const plan = planSupport(white, balls, aim, elevation, npc, probe);
-    elevation = plan.elevation;
-    const { tip, reach, rail, edge, base, height, z, closeUp } = plan;
+    const { tip, rail, edge, base, height, z, closeUp } = plan;
     if (mark && otherHand) mark.root.visible = otherHand.visible = npc && !closeUp;
     hand.visible = !plan.rest && (!npc || closeUp);
     rest.visible = plan.rest;
     extension.visible = plan.rest && edge > 1.25;
     rig.position.set(white.x, H, -white.y);
     rig.rotation.y = -aim.yaw;
-    const placeY = settling * Math.max(0.077, 0.088 * Math.sin(elevation) + 0.01),
-      placeZ = settling * 0.088 * Math.cos(elevation);
-    axis.position.set(tip.x, tip.y + placeY, tip.z + placeZ);
-    // The tip descends first; the butt settles a beat later. The solver
-    // follows this moving axis. Never modify contact or the physical shot.
-    const raised = npc && !closeUp ? 0.173 * (1 - motion('address', (npcTime ?? 0) / 0.58)) : 0;
-    axis.rotation.x = -elevation - raised;
-    stick.position.z = visualDraw(draw, reach);
-    if (recovery > 0) {
-      // The white is already rolling. Withdraw the tip, lift and return it
-      // to the carrying hand without recomputing a shot or adjusting a ball.
-      const lift = motion('release', recovery);
-      const retract = motion('recover', recovery);
-      axis.position.y += 0.292 * lift;
-      axis.position.x += 0.016 * lift;
-      axis.rotation.x += 0.165 * lift;
-      stick.position.z += 0.078 * retract;
-    }
-    plantBridge(hand, plan, placeY, placeZ);
+    const { placeY, placeZ, travel } = poseShaft(axis, hand, plan, draw, npcTime, settling, recovery);
+    stick.position.z = travel;
     if (plan.rest) {
       rest.position.set(tip.x, 0.0002 + placeY, z + placeZ);
       raise(height);
@@ -226,10 +238,20 @@ export function makeCue(
       otherHand.scale.copy(hand.scale);
       mark?.pose(npcTime, axis, otherHand, stick.position.z, edge);
     }
-    shadow.visible = !plan.rest && settling < 0.55 && recovery < 0.19;
-    shadow.scale.set(plan.pocket ? 0.36 : rail ? 0.68 : 1, plan.pocket ? 0.22 : rail ? 0.47 : 1, 1);
+    const shade = plan.tucked ? railShadow : shadow;
+    shadow.visible = railShadow.visible = false;
+    shade.visible = !plan.rest && settling < 0.55 && recovery < 0.34;
+    shade.material.opacity =
+      (plan.tucked ? 0.57 : 1) *
+      (1 - T.MathUtils.smoothstep(recovery, 0.16, 0.34)) *
+      (npcTime === undefined || closeUp ? 1 - settling : T.MathUtils.smoothstep(npcTime, 0.33, 0.49));
+    railShadow.scale.setScalar(plan.pocket ? 0.47 : 1);
     streak.visible = !rail && settling < 0.55 && recovery < 0.17;
-    shadow.position.set(tip.x + plan.side - 0.043, base + 0.0009, z + (rail ? -0.012 : 0.016) + placeZ);
+    shade.position.set(
+      hand.position.x - (plan.tucked ? 0.076 : 0.048),
+      base + 0.00051,
+      hand.position.z - (plan.tucked ? 0.044 : 0),
+    );
     streak.position.x = tip.x;
     return plan;
   }
