@@ -246,7 +246,6 @@ export class TableController {
     this.activeShot = null;
     const game = this.game;
     this.reaction = null;
-    this.driver.unlock();
     if ((game || this.lag) && reset) this.stroke.reset('break');
     if (this.lag && !this.lag.result) {
       this.stroke.install(lagLayout());
@@ -271,6 +270,11 @@ export class TableController {
                   : game.needsCall
                     ? 'call'
                     : 'player';
+    // Keep Pointer Lock through the active table flow, including the opponent's
+    // thinking/approach/shot. Only choice/result/error screens should return the
+    // cursor for UI interaction.
+    if (!['player', 'thinking', 'approach', 'lining', 'rolling'].includes(this.screen))
+      this.driver.unlock();
   }
   choose(choice: Choice) {
     const g = this.game;

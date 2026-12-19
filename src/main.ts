@@ -345,6 +345,7 @@ async function boot() {
     clearInput();
     canvas.focus();
     match.continueLag();
+    if (match.userInput) captureMouse();
   }
   function backToPlay() {
     confirming = false;
