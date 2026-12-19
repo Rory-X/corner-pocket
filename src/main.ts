@@ -128,13 +128,21 @@ async function boot() {
     dragged = 0,
     spinEnd = 0,
     wantedLock = false,
+    relockTimer: number | undefined,
     confirming = false,
     viewKey = '';
   let pick: Point = { x: 0, y: -0.824 };
   const locked = () => document.pointerLockElement === canvas;
   const inactive = (): boolean => paused || confirming || document.hidden || review.active;
+  const clearRelock = () => {
+    if (relockTimer !== undefined) {
+      clearTimeout(relockTimer);
+      relockTimer = undefined;
+    }
+  };
   const unlock = () => {
     wantedLock = false;
+    clearRelock();
     if (locked()) document.exitPointerLock();
   };
   const match = new TableController(setup, {
@@ -228,12 +236,24 @@ async function boot() {
   }
   function captureMouse() {
     wantedLock = true;
+    clearRelock();
     if (locked() || !canvas.requestPointerLock) return;
     try {
-      void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+      void Promise.resolve(canvas.requestPointerLock()).catch(() => {
+        // The browser may reject a re-lock during the context-menu/right-button
+        // transition. The following mouseup/pointerlockchange retry owns it.
+      });
     } catch {
       /* Middle drag fallback */
     }
+  }
+  function relockAfterBrowserExit() {
+    if (!wantedLock || inactive() || !match.userInput || locked()) return;
+    clearRelock();
+    relockTimer = window.setTimeout(() => {
+      relockTimer = undefined;
+      if (wantedLock && !inactive() && match.userInput && !locked()) captureMouse();
+    }, 80);
   }
   function displayMode(name: Mode) {
     viewKey = '';
@@ -625,6 +645,9 @@ async function boot() {
       return;
     }
     if (e.code === 'Escape') {
+      // Escape is the only intentional way out of the immersive pointer-lock
+      // state. Cancel any browser-exit retry before opening the pause UI.
+      unlock();
       if (confirming) backToPlay();
       else if (!$('layouts').hidden) layoutMenu(false);
       else dialog(!paused);
@@ -747,6 +770,7 @@ async function boot() {
   window.addEventListener('mouseup', (e) => {
     if (inactive() || !match.userInput) return;
     if (e.button === 0) match.release(performance.now());
+    if (e.button === 2 && session.phase === 'walk' && wantedLock && !locked()) captureMouse();
     if (e.button === 1) {
       if (middle && dragged < 3) {
         session.center();
@@ -779,10 +803,13 @@ async function boot() {
       return;
     }
     if (!wantedLock) return;
-    clearInput();
-    if (session.aiming && !inactive()) dialog(true);
+    if (inactive() || !match.userInput) return;
+    relockAfterBrowserExit();
   });
-  document.addEventListener('pointerlockerror', () => notice('鼠标未锁定，可按住中键拖动瞄准'));
+  document.addEventListener('pointerlockerror', () => {
+    if (wantedLock && !inactive() && match.userInput) relockAfterBrowserExit();
+    else notice('鼠标未锁定，可按住中键拖动瞄准');
+  });
   window.addEventListener('pointercancel', clearInput);
   canvas.addEventListener('mouseleave', () => {
     if (!locked()) {
