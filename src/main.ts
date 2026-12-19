@@ -427,8 +427,11 @@ async function boot() {
     if (session.phase === 'aim' && prev === 'walk') {
       hideNotice();
       captureMouse();
+    } else if (session.phase === 'walk' && prev === 'aim') {
+      // Standing up is still inside the active game. Keep pointer lock so the
+      // cursor does not escape until the player explicitly presses Escape.
+      captureMouse();
     }
-    if (session.phase === 'walk') unlock();
   }
   function updatePreview(now: number) {
     if (
