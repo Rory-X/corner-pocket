@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.cache/
+__pycache__/
+*.log
+.scratch/
+# Local builds and personal settings
+/CornerPocket.html
+.env
+.env.*
+!.env.example
+/releases/

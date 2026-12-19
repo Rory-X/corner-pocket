@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="application-version" content="{{release}}" />
+    <meta name="theme-color" content="#100e0c" />
+    <link rel="icon" href="./eight.svg" />
+    <title>Corner Pocket · 街角台球馆</title>
+  </head>
+  <body>
+    <main id="game" data-state="loading">
+      <canvas id="table" tabindex="0" aria-label="街角台球馆，按 H 查看键鼠操作"></canvas>
+      <div class="vignette"></div>
+      <header>
+        <div class="identity">
+          <svg viewBox="0 0 52 52" aria-hidden="true" class="seal">
+            <circle cx="26" cy="26" r="23.2" />
+            <circle cx="26" cy="26" r="18" stroke-dasharray="42 8 3 6" />
+            <circle cx="26" cy="26" r="13" fill="currentColor" stroke="none" />
+            <text
+              x="26"
+              y="33.4"
+              text-anchor="middle"
+              stroke="none"
+              fill="#18140f"
+              font-family="Arial"
+              font-size="21"
+              font-weight="900"
+            >
+              8
+            </text>
+          </svg>
+          <div class="wordmark">
+            Corner Pocket<svg viewBox="0 0 144 10" aria-hidden="true">
+              <path d="M2 9Q66 -2 142 4Q64 3 2 9" />
+            </svg>
+          </div>
+        </div>
+        <div class="modes">
+          <button id="layout" aria-haspopup="true" aria-expanded="false">
+            <span id="layoutName">八球对抗 · 马克</span
+            ><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          <section id="layouts" hidden aria-label="切换球局">
+            <button data-layout="duel"><span>八球对抗 · 马克</span><kbd>4</kbd></button>
+            <strong>练习台</strong>
+            <button data-layout="drill"><span>自由练习</span><kbd>1</kbd></button>
+            <button data-layout="straight"><span>三球直线</span><kbd>2</kbd></button>
+            <button data-layout="break"><span>开球练习</span><kbd>3</kbd></button>
+          </section>
+        </div>
+        <nav>
+          <button
+            id="radio"
+            title="球馆点唱机 · J 暂停音乐 / N 下一首"
+            aria-label="球馆点唱机"
+            aria-haspopup="dialog"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 17V5l11-2v12M9 9l11-2" />
+              <ellipse cx="6" cy="17.7" rx="3.1" ry="2.45" />
+              <ellipse cx="17" cy="15.7" rx="3.1" ry="2.45" />
+            </svg>
+          </button>
+          <button id="sound" title="静音 (M)" aria-label="静音" aria-pressed="false">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor" />
+              <path class="wave" d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14" />
+              <path class="mute" d="m16 9 6 6m0-6-6 6" />
+            </svg>
+          </button>
+          <button id="full" title="全屏" aria-label="全屏">
+            <svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4" /></svg>
+          </button>
+          <button id="help" title="操作说明 (H)" aria-label="操作说明">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.5 9a2.6 2.6 0 1 1 4 2.2c-1 .6-1.5 1.1-1.5 2.4M12 17h.01" />
+            </svg>
+          </button>
+        </nav>
+      </header>
+      <aside id="lagInfo" hidden>
+        <div><strong id="lagTitle">首局比球</strong><span>你 · 白球</span><span>马克 · 黄球</span></div>
+        <p id="lagHint"></p>
+      </aside>
+      <div id="duelInfo" hidden><span class="actorName">Mark</span><span id="actorLine"></span></div>
+      <aside id="quip" hidden><span class="actorName">Mark</span><span id="quipText"></span></aside>
+      <div id="actions" hidden></div>
+      <section id="ruling" role="dialog" aria-labelledby="rulingTitle" aria-describedby="rulingBody" hidden>
+        <small id="rulingTag"></small>
+        <h2 id="rulingTitle"></h2>
+        <p id="rulingBody"></p>
+        <div id="answers"></div>
+      </section>
+      <aside id="defending" hidden>本杆防守　·　Q 取消</aside>
+      <div id="notice" role="status" aria-atomic="true" hidden></div>
+      <aside id="history" hidden>
+        <h2>本桌记录</h2>
+        <ol></ol>
+      </aside>
+      <div id="spin" hidden>
+        <div class="cueball"><i></i></div>
+        <span id="tipName">中杆</span>
+      </div>
+      <footer>
+        <div class="hints" id="walking">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>走位</span><span><kbd>V</kbd>俯视</span
+          ><span><kbd>R</kbd><b id="resetLabel">重摆</b></span>
+        </div>
+        <div class="hints" id="aiming">
+          <span><kbd>Shift</kbd>精调</span><span><kbd>F</kbd>调击点</span><span><kbd>V</kbd>俯视</span
+          ><span
+            ><svg class="mouse" viewBox="0 0 22 30"><use href="#rightMouse" /></svg>起身</span
+          >
+        </div>
+        <div class="hints" id="charging">
+          <span
+            ><svg class="mouse" viewBox="0 0 22 30"><use href="#rightMouse" /></svg>取消蓄力</span
+          >
+        </div>
+        <div class="hints" id="overhead">
+          <span>松开 <kbd>V</kbd> 返回</span>
+        </div>
+        <div id="wideHint" class="hints" hidden><span><kbd>空格</kbd>本杆看全桌</span></div>
+        <button id="standAction">
+          <svg class="mouse" viewBox="0 0 22 30"><use href="#rightMouse" /></svg
+          ><span>右键俯身瞄准</span>
+        </button>
+        <div id="power">
+          <div class="powerTitle">
+            <svg class="mouse" viewBox="0 0 22 30"><use href="#leftMouse" /></svg
+            ><span id="powerText">按住左键蓄力</span>
+          </div>
+          <div class="scale"><div id="force"></div></div>
+        </div>
+      </footer>
+      <section id="reviewDeck" hidden aria-label="逐杆回放">
+        <div class="reviewTitle"><span id="clipStatus" role="status">回放</span><strong id="clipName"></strong><span id="clipResult" hidden></span></div>
+        <div class="reviewTools">
+          <button id="previousClip" title="上一杆 (A)" aria-label="上一杆">‹</button>
+          <button id="replayToggle" title="播放或暂停 (空格)">播放</button>
+          <button id="nextClip" title="下一杆 (D)" aria-label="下一杆">›</button>
+          <input type="range" id="scrub" aria-label="回放进度" min="0" max="1" step="0.001" value="0" />
+          <output id="clipTime" for="scrub"></output>
+          <button id="clipSpeed" title="切换速度 (T)">1×</button>
+          <button id="clipAngle" title="切换镜头 (V)">跟拍</button>
+          <button id="exitReplay" title="退出回放 (Esc)">返回球桌</button>
+        </div>
+      </section>
+      <section id="veil" hidden>
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="title">
+          <button id="close" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" /></svg>
+          </button>
+          <small>CORNER POCKET &nbsp; / &nbsp; TABLE 01 &nbsp; / &nbsp; v{{release}}</small>
+          <h1 id="title">操作说明</h1>
+          <div id="matchScore" hidden></div>
+          <section id="jukebox" aria-label="球馆音乐">
+            <div class="record" aria-hidden="true"><span id="musicNumber"></span></div>
+            <div class="track" aria-live="polite">
+              <span id="musicStatus"></span>
+              <strong id="musicTitle"></strong>
+              <span id="musicMeta"></span>
+            </div>
+            <div class="transport">
+              <button id="musicPrev" aria-label="上一首" title="上一首">
+                <svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 8 12l11 7Z" /></svg>
+              </button>
+              <button id="musicToggle" title="播放 / 暂停音乐 (J)" aria-label="暂停音乐">
+                <svg viewBox="0 0 24 24">
+                  <path class="pauseIcon" d="M8 5v14M16 5v14" />
+                  <path class="playIcon" d="M7 5v14l12-7Z" />
+                </svg>
+              </button>
+              <button id="musicNext" aria-label="下一首" title="下一首 (N)">
+                <svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l11 7-11 7Z" /></svg>
+              </button>
+            </div>
+            <label class="musicRange" for="musicVolume"
+              >音乐音量<input type="range" id="musicVolume" min="0" max="100" step="1" /><output
+                id="musicLevel"
+                for="musicVolume"
+              ></output
+            ></label>
+            <label class="musicRange" for="effectsVolume">球桌音效<input type="range" id="effectsVolume" min="0" max="100" step="1" /><output id="effectsLevel" for="effectsVolume"></output></label>
+            <label class="musicRange" for="roomVolume">球馆环境<input type="range" id="roomVolume" min="0" max="100" step="1" /><output id="roomLevel" for="roomVolume"></output></label>
+            <label class="musicRange" for="voiceVolume">马克语音<input type="range" id="voiceVolume" min="0" max="100" step="1" /><output id="voiceLevel" for="voiceVolume"></output></label>
+          </section>
+          <label id="cameraOption" hidden><span>击球后自动跟拍</span><input type="checkbox" id="autoCamera" /></label>
+          <div id="instructions">
+            <div id="ballKey" aria-label="球号图例">
+              <div id="solidKey">全色球</div>
+              <div id="stripeKey">半色球（花色）</div>
+              <div><span id="cueKey">母球</span><span id="eightKey">黑八</span></div>
+            </div>
+            <p>
+              走到母球后方，右键俯身。白色光道和虚影表示母球经过的宽度及首碰位置。金圈标出预计首碰的球，不代表击球合法。短光道只提示目标球的初始方向。
+            </p>
+            <dl>
+              <dt>走位 · 观察</dt>
+              <dd>W A S D · 左键锁定后移动鼠标</dd>
+              <dt>俯身 / 起身</dt>
+              <dd>鼠标右键</dd>
+              <dt>瞄准 · 精调</dt>
+              <dd>移动鼠标 · 按住 Shift 或点按 ← →</dd>
+              <dt>调击点 · 回正</dt>
+              <dd>按住 F 移动鼠标或点按方向键，Shift 精调 · 中键</dd>
+              <dt>蓄力 · 出杆</dt>
+              <dd>按住左键 · 松开</dd>
+              <dt>取消蓄力</dt>
+              <dd>鼠标右键</dd>
+              <dt>临时俯视 · 击球记录</dt>
+              <dd>按住 V · 按住 Tab</dd>
+              <dt>台面选项</dt>
+              <dd>← → 选择 · Enter 确认</dd>
+              <dt>重摆 / 重新挑战 · 对抗</dt>
+              <dd>R · 4</dd>
+              <dt>练习：自由 / 直线 / 开球</dt>
+              <dd>1 / 2 / 3</dd>
+              <dt>逐杆回放 · P</dt>
+              <dd>轮到你站立时或结算后，A / D 换杆，空格暂停，← → 定位，T 变速，V 换镜头，Esc 返回</dd>
+              <dt>声明 / 取消防守</dt>
+              <dd>Q · 站立或瞄准时，蓄力前</dd>
+              <dt>重摆自由球 · 更改指袋</dt>
+              <dd>B · C（起身后）</dd>
+              <dt>播放 / 暂停音乐 · 下一首</dt>
+              <dd>J · N</dd>
+              <dt>走位 / 跟拍时按空格</dt>
+              <dd>跳过马克走位 / 本杆回到全桌</dd>
+              <dt>全局静音 · 暂停</dt>
+              <dd>M · Esc</dd>
+            </dl>
+            <p>
+              蓄力时锁定方向和击点，接近满力会小幅往复。球杆触球才算出杆。马克绕台时，空格可跳过走位。浏览器不支持鼠标锁定时，可按住中键拖动。
+            </p>
+            <details class="credits">
+              <summary>音乐、录音与署名</summary>
+              <p>
+                背景音乐：Kevin MacLeod（incompetech.com）作曲，<a
+                  href="https://creativecommons.org/licenses/by/4.0/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >CC BY 4.0</a
+                >。已裁去尾部静音、校准响度并转码。
+              </p>
+              <p>
+                <a
+                  href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300035"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >George Street Shuffle</a
+                >
+                ·
+                <a
+                  href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100001"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >C-Funk</a
+                >
+                ·
+                <a
+                  href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500022"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Hep Cats</a
+                >
+              </p>
+              <p>
+                落袋：<a
+                  href="https://freesound.org/people/jtroan/sounds/241373/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Pool Ball in pocket.wav · jtroan</a
+                >（<a
+                  href="https://creativecommons.org/licenses/by/3.0/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >CC BY 3.0</a
+                >）。
+              </p>
+              <p>
+                球碰球：bsumusictech；杆头：craigsmith；碰库：mccarthy@bedmas.com；散球：AmberdeMeillon（CC0）。
+              </p>
+              <p>滚动：<a href="https://freesound.org/people/Bunyi/sounds/45804/" target="_blank" rel="noopener noreferrer">ae.Billiard Ball Rolling.aif · Bunyi</a>（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>）。截取两次碰撞之间的片段，滤波、转单声道、交叉淡化并根据球速变调。</p>
+              <p>背景人声：wjb_88；木地板脚步：Svyato；杯具：Nightflame（CC0）。以上音效来自 Freesound，已裁剪、滤波并调整音量。</p>
+              <p>马克的英文短句为原创对白，使用 Piper 和 Norman 模型离线合成，配中文字幕。可在音符菜单单独关闭语音。</p>
+              <p>角色：基于 MakeHuman 社区 CC0 素材调整体型、服装、贴图和骨骼；球馆印花、配件及击球动作为本项目制作。</p>
+            </details>
+          </div>
+          <div id="houseRules">
+            <p>
+              首局比球：你在左边打白球，马克在右边打黄球。右键俯身，左键蓄力，松开时双方同时出杆。各碰远端底库一次，停球后离开球端短库更近者先开球。可碰回来的近端短库，不能碰侧库、越过纵向中线或落袋。双方无效或距离相同就重比，按空格或点击按钮继续。
+            </p>
+            <p>再来一局保留比分，赢家开球。重新挑战清零并重新比球。按 Tab 或 Esc 查看比分；暂停菜单中可二次确认认输。</p>
+            <p>对抗从首次触球起在当前浏览器自动保存，练习不覆盖。已击出的一杆会复算至停稳。多标签页请只用一处继续，清除网站数据会失去记录。</p>
+            <p>分组后还有本组球时可按 Q 声明防守，即使合法打进本组球也换手，进球不复位。犯规照判。连续六次上手没有进球且目标球布局重复，可协商重摆，或各再打三次；僵局重摆不计胜负。</p>
+            <details class="credits">
+              <summary>街角球馆 · 八球判罚速查</summary>
+              <p>开球：进普通球可以续杆，不分组。没进球时至少要有四颗不同的目标球碰库，否则由对方决定接受台面或重开。开球进黑八不直接定胜负；有犯规由对方选择，否则由开球者选择。</p>
+              <p>分组：全色为 1–7 号，花色为 9–15 号。开放台先碰普通球，合法进球才分组；同杆进两组可自己选。分组只播报一次，可按住 Tab 回看。</p>
+              <p>普通杆：先碰本组球，之后至少有一球进袋或碰库。只在首碰前碰库不算。普通球不指袋；合法首碰后只进对手球，球留袋、换手，不算犯规。</p>
+              <p>自由球：普通犯规由对手全台摆母球。开球犯规时按提示处理；若获开球区自由球，先放在线后，想打线后的目标球要先让母球越线再返回。</p>
+              <p>黑八：本杆之前已经清空本组才能打，先点袋口。提前进、与本组最后一球同进、进错袋、离台或进黑八同时犯规都输。黑八留台、只落母球是犯规，不直接输。</p>
+            </details>
+          </div>
+          <p id="savedState" hidden></p>
+          <button id="watchReplay" hidden>逐杆回放　·　P</button>
+          <button id="resume">返回球桌</button>
+          <div id="pauseActions">
+            <button id="fresh">重新挑战</button><button id="practice">返回练习台</button>
+            <button id="concede" hidden>本局认输</button>
+          </div>
+        </div>
+      </section>
+      <div id="loading">
+        <div class="wordmark">Corner Pocket</div>
+        <p id="status">正在摆球…</p>
+        <button id="retry" hidden>重新载入</button>
+      </div>
+      <svg class="symbols" aria-hidden="true">
+        <defs>
+          <g id="mouseShell">
+            <rect x="2" y="1.5" width="18" height="27" rx="9" />
+            <path d="M2 13h18M11 2v11" />
+          </g>
+          <g id="rightMouse">
+            <use href="#mouseShell" />
+            <path fill="currentColor" d="M12 3a8 8 0 0 1 7 8v1h-7Z" />
+          </g>
+          <g id="leftMouse">
+            <use href="#mouseShell" />
+            <path fill="currentColor" d="M10 3a8 8 0 0 0-7 8v1h7Z" />
+          </g>
+        </defs>
+      </svg>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

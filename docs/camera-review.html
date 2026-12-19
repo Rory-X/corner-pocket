@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corner Pocket · 镜头预览</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --room:#0b1414; --felt:#142625; --chalk:#f3eedf; --gold:#f1be7d; --quiet:#b5c5bd; --line:#39504b;
+    font:16px/1.5 'Microsoft YaHei UI','PingFang SC',sans-serif; color:var(--chalk); background:var(--room);
+  }
+  * { box-sizing:border-box }
+  body { margin:0; min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:12px clamp(12px,2vw,34px) }
+  main { width:min(100%,1672px,max(720px,calc((100dvh - 226px) * 1.7768))); min-width:0 }
+  header, .bar, nav, .choices, .transport, .controls, .brand, button, a { display:flex; align-items:center }
+  header { gap:18px; min-height:46px; padding-bottom:6px }
+  .brand { gap:11px; white-space:nowrap; font:italic bold clamp(21px,1.6vw,29px)/1 Georgia,serif; letter-spacing:-.04em }
+  .eight { display:grid; place-items:center; width:29px; height:29px; border:1px solid var(--gold); border-radius:50%; transform:rotate(-18deg) }
+  .eight::before { content:'8'; font:900 14px/19px Georgia,serif; text-align:center; color:var(--room); width:19px; height:19px; background:var(--gold); border-radius:100% }
+  .rail { position:relative; flex:1; height:1px; background:var(--line) }
+  .rail::after, .choices [aria-current=true]::before { content:''; position:absolute; height:7px; width:7px; transform:translate(-50%,-50%) rotate(45deg); background:var(--gold); top:50%; left:50% }
+  h1 { font-size:13px; font-weight:500; color:var(--quiet); letter-spacing:.1em; margin:0 }
+  a, button { font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation }
+  a { padding:0 2px; gap:6px; text-decoration:none; min-height:40px; color:var(--gold); font-size:14px }
+  a:hover { text-decoration:underline }
+  a:focus-visible, button:focus-visible { outline:2px solid var(--gold); outline-offset:3px }
+  .screen { position:relative; aspect-ratio:1672/941; background:#060a0a; margin:0; box-shadow:0 0 0 1px var(--line); user-select:none }
+  .screen img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; -webkit-user-drag:none }
+  .bar, nav { justify-content:space-between; gap:16px }
+  .bar { min-height:60px; padding:6px 0 }
+  #caption { margin:0; font-size:clamp(14px,1vw,17px) }
+  .controls { gap:16px; flex-shrink:0; font-size:13px; color:var(--quiet) }
+  button { background:transparent; min-height:44px; padding:0; border:1px solid var(--line); border-radius:4px; justify-content:center; color:var(--quiet) }
+  button:not(:disabled):hover { background:var(--felt); color:var(--chalk); border-color:var(--quiet) }
+  #peek { touch-action:none; user-select:none; gap:9px; padding:0 14px; color:var(--gold); border-color:var(--gold) }
+  #peek:disabled { color:var(--quiet); border-color:var(--line); cursor:default }
+  #peek[aria-pressed=true] { color:var(--room); background:var(--gold) }
+  kbd { padding:0 5px; border:1px solid currentColor; border-radius:3px; font:600 13px/1.4 Consolas,monospace }
+  .choices { flex:1; gap:10px; min-width:0 }
+  .choices button { position:relative; flex:1; padding:8px; min-width:0; justify-content:flex-start; gap:12px; font-size:clamp(14px,1.03vw,17px) }
+  .choices button[aria-current=true] { border-color:var(--gold); color:var(--gold); background:var(--felt) }
+  .choices [aria-current=true]::before { top:0 }
+  .choices img { width:36%; max-width:96px; height:auto; aspect-ratio:1672/941; object-fit:cover; border-radius:2px }
+  .choices small { display:block; text-align:left; font:12px/1.4 Consolas,monospace; letter-spacing:.1em; margin-bottom:2px }
+  .transport { gap:6px }
+  .transport button { width:44px; font-size:21px }
+  .hint { font-size:12px; color:var(--quiet); margin:10px 0 0; text-align:right }
+  @media (max-width:940px) {
+    .controls .switch { display:none }
+    .choices button { gap:7px }
+    .choices img { width:32% }
+    nav, .choices { gap:7px }
+  }
+  @media (max-width:740px) {
+    body { align-items:start; padding-top:18px }
+    header { gap:10px }
+    h1 { font-size:12px; letter-spacing:0 }
+    .brand { font-size:20px; gap:6px }
+    .eight { width:24px; height:24px }
+    .bar { min-height:88px; gap:12px }
+    #peek { padding:0 9px; gap:5px }
+    .choices button { flex-direction:column; gap:3px; padding:5px 3px; font-size:13px }
+    .choices img { width:100%; max-width:none }
+    .choices small, .transport, .hint { display:none }
+  }
+  @media (max-width:450px) {
+    .rail::after { display:none }
+    .bar { align-items:flex-start; flex-direction:column; padding:14px 0; gap:8px }
+    .controls { width:100% }
+    #peek { width:100% }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand" lang="en"><span aria-hidden="true" class="eight"></span>Corner Pocket</div>
+    <span class="rail" aria-hidden="true"></span>
+    <h1>静帧分镜</h1>
+    <a id="original" href="art/hall-v01.png" target="_blank" rel="noopener">看原图 <span aria-hidden="true">↗</span></a>
+  </header>
+  <figure class="screen" aria-label="球馆镜头">
+    <img src="art/hall-v01.png" alt="球馆全景：主球桌左侧是吧台和霓虹招牌，右侧是对手和卡座。" data-caption="球馆全景。先看清主桌和两侧过道，再跟着玩家走到桌边。">
+    <img hidden src="art/walk-v01.png" alt="走位：玩家在左前景，母球和红色 3 号球之间无遮挡。" data-caption="绕桌走位。玩家留在左侧，母球、3 号球和六个袋口都看得见。">
+    <img hidden src="art/aiming-v02.png" alt="俯身瞄准：球杆朝向母球，双边光道连接碰撞虚影，3 号球前方有短光道。" data-caption="俯身瞄准。沿杆看向 3 号球，短光道只提示方向，不延伸到袋口。">
+    <img hidden src="art/opponent-v01.png" alt="对手回合：从侧面看对手架杆，母球、10 号球和近角袋同框。" data-caption="对手回合。换到侧面看运杆和球路，不显示对手的瞄准辅助。">
+    <img hidden src="art/overhead-v01.png" alt="临时俯视：主桌横置，母球所在的近端在左侧，吧台一侧在上。" data-caption="临时俯视。原来的近端在左，吧台一侧在上。松开回到刚才的视角。">
+  </figure>
+  <div class="bar">
+    <p id="caption" role="status">球馆全景。先看清主桌和两侧过道，再跟着玩家走到桌边。</p>
+    <div class="controls">
+      <span class="switch" id="context">走位与瞄准时可俯视</span>
+      <button type="button" id="peek" disabled aria-label="在走位或瞄准时按住查看全台" aria-pressed="false"><kbd>V</kbd>按住俯视</button>
+    </div>
+  </div>
+  <nav aria-label="选择分镜">
+    <div class="choices">
+      <button type="button" aria-current="true"><img src="art/hall-v01.png" alt=""><span><small>01</small>球馆全景</span></button>
+      <button type="button"><img src="art/walk-v01.png" alt=""><span><small>02</small>绕桌走位</span></button>
+      <button type="button"><img src="art/aiming-v02.png" alt=""><span><small>03</small>俯身瞄准</span></button>
+      <button type="button"><img src="art/opponent-v01.png" alt=""><span><small>04</small>对手回合</span></button>
+    </div>
+    <div class="transport">
+      <button type="button" id="prev" aria-label="上一镜">←</button>
+      <button type="button" id="next" aria-label="下一镜">→</button>
+    </div>
+  </nav>
+  <p class="hint">← → 或 1–4 切换分镜　·　概念图预览，不模拟出杆</p>
+</main>
+<script>
+  const screenArea = document.querySelector('.screen');
+  const frames = [...screenArea.querySelectorAll('img')];
+  const choices = [...document.querySelectorAll('.choices button')];
+  const peek = document.getElementById('peek');
+  const holds = new Set();
+  let shot = 0;
+  const atTable = () => shot === 1 || shot === 2;
+
+  function render() {
+    const overhead = holds.size > 0;
+    const visible = overhead ? 4 : shot;
+    frames.forEach((image, i) => image.hidden = i !== visible);
+    choices.forEach((button, i) => button.setAttribute('aria-current', String(i === shot)));
+    document.getElementById('caption').textContent = frames[visible].dataset.caption;
+    document.getElementById('original').href = frames[visible].src;
+    document.getElementById('context').textContent = !atTable() ? '走位与瞄准时可俯视' :
+      overhead ? '只观察，不击球' : shot === 1 ? '画面内右键俯身' : '画面内右键起身';
+    peek.disabled = !atTable();
+    peek.setAttribute('aria-pressed', String(overhead));
+  }
+  function select(index) {
+    if (holds.size) return;
+    shot = (index + choices.length) % choices.length;
+    render();
+  }
+  function hold(id) {
+    if (!atTable()) return;
+    holds.add(id);
+    render();
+  }
+  function release(id) { if (holds.delete(id)) render(); }
+  function cancel() { holds.clear(); render(); }
+  choices.forEach((button, i) => button.addEventListener('click', () => select(i)));
+  document.getElementById('prev').addEventListener('click', () => select(shot - 1));
+  document.getElementById('next').addEventListener('click', () => select(shot + 1));
+  screenArea.addEventListener('contextmenu', event => {
+    if (!atTable()) return;
+    event.preventDefault();
+    select(shot === 1 ? 2 : 1);
+  });
+  peek.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !atTable()) return;
+    peek.setPointerCapture(event.pointerId);
+    hold(event.pointerId);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    peek.addEventListener(type, event => release(event.pointerId));
+  }
+  peek.addEventListener('contextmenu', event => event.preventDefault());
+  window.addEventListener('keydown', event => {
+    if (event.metaKey || event.altKey || event.ctrlKey || event.isComposing) return;
+    if (event.code === 'Escape') { cancel(); return; }
+    if (event.code === 'KeyV' || (event.target === peek && ['Enter', 'Space'].includes(event.code))) {
+      if (!event.repeat) hold(event.code);
+      event.preventDefault();
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      select(shot + (event.key === 'ArrowLeft' ? -1 : 1));
+    } else if (/^[1-4]$/.test(event.key)) select(Number(event.key) - 1);
+  });
+  window.addEventListener('keyup', event => release(event.code));
+  window.addEventListener('blur', cancel);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
+  render();
+</script>
+</body>
+</html>

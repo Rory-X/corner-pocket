@@ -1,0 +1,366 @@
+{
+  "node": "v24.18.0",
+  "cpu": "AMD Ryzen 7 7840H w/ Radeon 780M Graphics",
+  "engines": {
+    "ob": {
+      "revision": "d91013e479272f65533b508a4c851b549659a3b1",
+      "kernel": "0.1.0+snapshot",
+      "bytes": 1173114,
+      "gzip9": 359722
+    },
+    "bp": {
+      "version": "0.2.0",
+      "bytes": 35014,
+      "gzip9": 11767
+    }
+  },
+  "distinctRackPositions": 84,
+  "results": {
+    "ob": {
+      "drawMm": [
+        -37.731034,
+        0.737352,
+        390.996422
+      ],
+      "side": [
+        {
+          "initialDeflectionDeg": -1.188002,
+          "endXmm": -212.784252
+        },
+        {
+          "initialDeflectionDeg": 1.188002,
+          "endXmm": 212.784252
+        }
+      ],
+      "calls": [
+        "HL",
+        "HR",
+        "ML",
+        "MR",
+        "FL",
+        "FR"
+      ],
+      "scratch": {
+        "action": "loss",
+        "reason": "scratch"
+      },
+      "early": {
+        "action": "loss",
+        "reason": "early-eight"
+      },
+      "mix": {
+        "action": "choose-group"
+      },
+      "sides": [
+        {
+          "seed": 21,
+          "fallen": [
+            1,
+            15,
+            8
+          ],
+          "ruling": {
+            "action": "break-eight",
+            "choices": [
+              "spot-continue",
+              "shooter-break"
+            ]
+          }
+        },
+        {
+          "seed": 95,
+          "fallen": [
+            3
+          ],
+          "ruling": {
+            "action": "continue"
+          }
+        }
+      ],
+      "blockingFirst": [
+        12
+      ],
+      "split": [
+        {
+          "ball3": "left",
+          "endXmm": -0.000149,
+          "rawFirst": [
+            3
+          ],
+          "directFirst": [
+            3,
+            12
+          ],
+          "action": "pass"
+        },
+        {
+          "ball3": "right",
+          "endXmm": -0.000149,
+          "rawFirst": [
+            3
+          ],
+          "directFirst": [
+            3,
+            12
+          ],
+          "action": "pass"
+        }
+      ],
+      "nearSplit": [
+        {
+          "offsetMm": -0.1,
+          "directFirst": [
+            3
+          ],
+          "action": "hand"
+        },
+        {
+          "offsetMm": 0.1,
+          "directFirst": [
+            12
+          ],
+          "action": "pass"
+        }
+      ],
+      "splitDriftMm": 0,
+      "chain": {
+        "participants": [
+          0,
+          3,
+          12
+        ],
+        "directFirst": [
+          3
+        ]
+      },
+      "breaks": {
+        "settledAndRepeated": 100,
+        "aggregateHash": "4532bd00f06b230de77090708176f8b79694ffb8a1f3a541db596b3d2e788d6a",
+        "maxOverlapMm": 0,
+        "fallbackSeeds": [
+          [
+            50,
+            1
+          ],
+          [
+            96,
+            1
+          ]
+        ],
+        "eightOnBreak": [],
+        "problems": []
+      }
+    },
+    "bp": {
+      "drawMm": [
+        -37.173127,
+        0.93718,
+        390.912288
+      ],
+      "side": [
+        {
+          "initialDeflectionDeg": 0,
+          "endXmm": -270.908827
+        },
+        {
+          "initialDeflectionDeg": 0,
+          "endXmm": 270.908827
+        }
+      ],
+      "calls": [
+        "HL",
+        "HR",
+        "ML",
+        "MR",
+        "FL",
+        "FR"
+      ],
+      "scratch": {
+        "action": "loss",
+        "reason": "scratch"
+      },
+      "early": {
+        "action": "loss",
+        "reason": "early-eight"
+      },
+      "mix": {
+        "action": "choose-group"
+      },
+      "sides": [
+        {
+          "seed": 21,
+          "fallen": [
+            0
+          ],
+          "ruling": {
+            "action": "break-foul",
+            "reason": "scratch",
+            "spotEight": false,
+            "choices": [
+              "head-hand"
+            ]
+          }
+        },
+        {
+          "seed": 95,
+          "fallen": [
+            8,
+            15
+          ],
+          "ruling": {
+            "action": "break-eight",
+            "choices": [
+              "spot-continue",
+              "shooter-break"
+            ]
+          }
+        }
+      ],
+      "blockingFirst": [
+        12
+      ],
+      "split": [
+        {
+          "ball3": "left",
+          "endXmm": 176.319737,
+          "rawFirst": [
+            3,
+            12
+          ],
+          "directFirst": [
+            3,
+            12
+          ],
+          "action": "pass"
+        },
+        {
+          "ball3": "right",
+          "endXmm": -176.319737,
+          "rawFirst": [
+            3,
+            12
+          ],
+          "directFirst": [
+            3,
+            12
+          ],
+          "action": "pass"
+        }
+      ],
+      "nearSplit": [
+        {
+          "offsetMm": -0.1,
+          "directFirst": [
+            3
+          ],
+          "action": "hand"
+        },
+        {
+          "offsetMm": 0.1,
+          "directFirst": [
+            12
+          ],
+          "action": "pass"
+        }
+      ],
+      "splitDriftMm": 352.639474,
+      "chain": {
+        "participants": [
+          0,
+          3
+        ],
+        "directFirst": [
+          3
+        ]
+      },
+      "breaks": {
+        "settledAndRepeated": 100,
+        "aggregateHash": "af702710fccc5959d52d02d43e0c7da0a661a0064f359736233f49408e50e3a0",
+        "maxOverlapMm": 0,
+        "fallbackSeeds": [],
+        "eightOnBreak": [],
+        "problems": []
+      }
+    }
+  },
+  "warmRounds": [
+    {
+      "twoBalls": {
+        "ob": {
+          "runs": 200,
+          "p50ms": 0.4995,
+          "p95ms": 0.8445
+        },
+        "bp": {
+          "runs": 200,
+          "p50ms": 0.0436,
+          "p95ms": 0.1777
+        }
+      },
+      "break16": {
+        "ob": {
+          "runs": 100,
+          "p50ms": 10.5276,
+          "p95ms": 13.028
+        },
+        "bp": {
+          "runs": 100,
+          "p50ms": 1.596,
+          "p95ms": 3.0864
+        }
+      }
+    },
+    {
+      "twoBalls": {
+        "ob": {
+          "runs": 200,
+          "p50ms": 0.4051,
+          "p95ms": 0.8419
+        },
+        "bp": {
+          "runs": 200,
+          "p50ms": 0.0349,
+          "p95ms": 0.1069
+        }
+      },
+      "break16": {
+        "ob": {
+          "runs": 100,
+          "p50ms": 10.8292,
+          "p95ms": 13.6535
+        },
+        "bp": {
+          "runs": 100,
+          "p50ms": 1.634,
+          "p95ms": 3.0492
+        }
+      }
+    },
+    {
+      "twoBalls": {
+        "ob": {
+          "runs": 200,
+          "p50ms": 0.4325,
+          "p95ms": 0.7354
+        },
+        "bp": {
+          "runs": 200,
+          "p50ms": 0.0341,
+          "p95ms": 0.1602
+        }
+      },
+      "break16": {
+        "ob": {
+          "runs": 100,
+          "p50ms": 10.7484,
+          "p95ms": 14.1771
+        },
+        "bp": {
+          "runs": 100,
+          "p50ms": 1.6241,
+          "p95ms": 2.9294
+        }
+      }
+    }
+  ]
+}

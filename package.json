@@ -1,0 +1,28 @@
+{
+  "name": "corner-pocket",
+  "version": "1.2.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "check": "tsc --noEmit",
+    "test": "node docs/spec/verify.mts && node tests/first-shot.mjs && node tests/duel.mjs && node tests/lag.mjs && node tests/music.mjs && node tests/contact.mjs && node tests/broadcast.mjs && node tests/characters.mjs && node tests/stroke.mjs && node tests/navigation.mjs && node tests/hall.mjs && node tests/mix.mjs && node tests/precision.mjs && node tests/camera.mjs && node tests/tactics.mjs && node tests/remarks.mjs && node tests/series.mjs && node tests/journal.mjs && node tests/replay.mjs && node tests/recovery.mjs && node tests/rack.mjs",
+    "build": "tsc --noEmit && vite build && node tools/offline.mjs",
+    "verify:build": "node tools/release.mjs",
+    "release": "npm test && npm run build && node tools/release.mjs --pack",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "@fontsource/barlow-condensed": "5.3.1",
+    "@fontsource/yellowtail": "5.3.1"
+  },
+  "devDependencies": {
+    "vite": "8.4.4",
+    "@types/three": "0.187.0",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=24.18.0 <25"
+  }
+}

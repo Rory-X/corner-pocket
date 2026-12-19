@@ -1,0 +1,13 @@
+# Corner Pocket · 俯身瞄准 v02：双边光道
+
+以[已校正球台的 v01](aiming-v01.png) 为底图，按玩家红色标注调整两段光道。红色只标范围。使用内置 `image_gen` 局部编辑；[查看选用图](aiming-v02.png) · [设计记录](../DECISIONS.md)。
+
+```text
+Use case: precise-object-edit. Input image is the edit target. Change ONLY the two tiny billiards aiming indicators in the center of this existing gameplay concept. Keep the full original widescreen framing. The goal is to see the swept WIDTH of each rolling ball. Replace each existing skinny white line with a single WIDE translucent lane of light, with two distinct fine luminous ivory-white outer edges and a pale see-through softly illuminated fill between them. NO centerline. NO arrows. No annotation marks.
+
+1. From behind the solid white cue ball, a straight wide translucent guide strip travels up the image to the EXISTING hollow white circle touching the red 3. Centered on the original line, the strip has the width of the circular ghost ball at its far end; both long sides continue right into the left and right sides of the outline circle. It is wider near the player due to perspective. On this 1672 by 941 image its left boundary runs from about (789,544) up to (801,401); the right boundary runs from (881,544) up to (865,401). The bottom ends of the strip disappear naturally BEHIND the white cue ball silhouette, not on top of the white ball. Keep the fine white empty ghost-ball circle in the same place, ring only. Erase the previous central hairline completely. A broad translucent ivory-white satin path with visible luminous edges and the original teal fabric showing clearly through the middle.
+
+2. Equally important, REPLACE the thin diagonal ray extending upward-right from the red number 3 ball with another SHORT, ball-WIDE translucent swath of the same white light, behind the red ball in the same upper-right direction. Its two parallel bright edges start on either side of the red sphere, one at its upper edge and one at its lower-right edge. This short swath is as wide as the red ball, about one ball diameter LONG, fading smoothly to transparency across its full width towards the right-up end. Wide at the end too, no point, no taper to a line. No long projection towards a pocket. Do NOT paint on the red ball. Both lanes should feel like subtle elegant luminous game UI made from translucent material, not fog, spotlights, or opaque paint.
+
+Preserve all other details as exactly as possible: no changes to the circular ghost marker, ball positions, all numbers including red 3, table, cue, hand, small bottom right power gauge, man, room, neon lettering, lighting, texture and lens. No new UI. Return the complete frame, not a zoomed crop.
+```

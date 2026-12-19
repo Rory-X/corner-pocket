@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.wav binary
+*.mp3 binary
+*.wasm binary
+*.glb binary
+
+# Keep the pinned upstream files byte-identical on Windows as well as Unix.
+vendor/openbilliards/* -text
+public/licenses/* -text
+public/licenses/CREDITS.md text eol=lf
