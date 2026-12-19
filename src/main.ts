@@ -824,6 +824,11 @@ async function boot() {
     audio.setFocus(false);
     review.pause();
     clearInput();
+    // Clicking a ruling/action button (for example, “开始第一局” after the
+    // lag result) can blur the window before its click handler runs. Do not
+    // open the pause dialog in that transition; otherwise inactive() blocks
+    // the very action that should advance the match.
+    if (!$('ruling').hidden) return;
     if ((session.phase !== 'walk' || match.screen !== 'player') && !inactive()) dialog(true);
   });
   document.addEventListener('visibilitychange', () => {
