@@ -131,6 +131,7 @@ export function createTrack(p: Playback, geometry: Geometry, yaw: number, aspect
   let focusId = -1,
     focusUntil = -Infinity,
     contactAt = -Infinity,
+    settleAt = -Infinity,
     pocketFocus = false;
   const breakShot = events.filter((e) => e.kind === 'hit').length > 3 && duration > 4.2;
   let x = 0,
@@ -159,7 +160,7 @@ export function createTrack(p: Playback, geometry: Geometry, yaw: number, aspect
       if (e.kind === 'hit') {
         lookup.get(e.a)!.until = now + 0.43;
         lookup.get(e.b)!.until = now + 0.43;
-        if (!breakShot && focusId < 0 && (e.a === 0 || e.b === 0)) {
+        if (!breakShot && (e.a === 0 || e.b === 0) && focusId < 0) {
           focusId = e.a === 0 ? e.b : e.a;
           contactAt = now;
           focusUntil = now + 0.72;
@@ -216,14 +217,18 @@ export function createTrack(p: Playback, geometry: Geometry, yaw: number, aspect
       maxZ = Math.max(maxZ, o.z);
     }
     if (active >= 4 || fastest > 8.41) hold = now + 0.35;
+    if (active === 0 && fastest < 1e-8 && now - quiet > 0.16) settleAt = settleAt < 0 ? now : settleAt;
+    else settleAt = -Infinity;
     if (active || focus > now) quiet = now;
+    const settleMix = settleAt > -Infinity ? 1 - smooth((now - settleAt) / 0.84) : 1;
     const strength =
-      minX <= maxX ? smooth((now - hold) / 0.48) * (1 - smooth((now - quiet - 0.25) / 0.87)) : 0;
+      minX <= maxX ? settleMix * smooth((now - hold) / 0.48) * (1 - smooth((now - quiet - 0.25) / 0.87)) : 0;
     const centreX = (maxX + minX) * 0.5,
       centreZ = (maxZ + minZ) * 0.5,
       focused = !breakShot && focusId >= 0 && focusUntil >= now,
       subjectFocus = focused ? lookup.get(focusId) : undefined,
-      focusMix = focused ? (pocketFocus ? 1 : smooth((now - contactAt) / 0.58)) : 0,
+      contactMix = focused ? smooth((now - contactAt) / 0.58) : 0,
+      focusMix = pocketFocus ? 1 : contactMix,
       targetX = strength
         ? strength * (focused && subjectFocus ? centreX * (1 - focusMix) + subjectFocus.x * focusMix : centreX)
         : 0,
