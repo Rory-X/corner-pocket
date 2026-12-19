@@ -126,6 +126,13 @@ export function createTrack(p: Playback, geometry: Geometry, yaw: number, aspect
     gone: false,
   }));
   const lookup = new Map(subject.map((o) => [o.id, o]));
+  // Shot focus state: after the cue-ball contact, favor that object ball for a
+  // short, hysteretic hold instead of letting the white ball pull the frame back.
+  let focusId = -1,
+    focusUntil = -Infinity,
+    contactAt = -Infinity,
+    pocketFocus = false;
+  const breakShot = events.filter((e) => e.kind === 'hit').length > 3 && duration > 4.2;
   let x = 0,
     z = 0,
     d = wide,
@@ -152,6 +159,12 @@ export function createTrack(p: Playback, geometry: Geometry, yaw: number, aspect
       if (e.kind === 'hit') {
         lookup.get(e.a)!.until = now + 0.43;
         lookup.get(e.b)!.until = now + 0.43;
+        if (!breakShot && focusId < 0 && (e.a === 0 || e.b === 0)) {
+          focusId = e.a === 0 ? e.b : e.a;
+          contactAt = now;
+          focusUntil = now + 0.72;
+          pocketFocus = false;
+        }
       } else {
         const obj = lookup.get(e.ball)!;
         if (e.kind === 'rail') {
@@ -206,8 +219,17 @@ export function createTrack(p: Playback, geometry: Geometry, yaw: number, aspect
     if (active || focus > now) quiet = now;
     const strength =
       minX <= maxX ? smooth((now - hold) / 0.48) * (1 - smooth((now - quiet - 0.25) / 0.87)) : 0;
-    const targetX = strength ? strength * (maxX + minX) * 0.5 : 0;
-    const targetZ = strength ? strength * (maxZ + minZ) * 0.5 : 0;
+    const centreX = (maxX + minX) * 0.5,
+      centreZ = (maxZ + minZ) * 0.5,
+      focused = !breakShot && focusId >= 0 && focusUntil >= now,
+      subjectFocus = focused ? lookup.get(focusId) : undefined,
+      focusMix = focused ? (pocketFocus ? 1 : smooth((now - contactAt) / 0.58)) : 0,
+      targetX = strength
+        ? strength * (focused && subjectFocus ? centreX * (1 - focusMix) + subjectFocus.x * focusMix : centreX)
+        : 0,
+      targetZ = strength
+        ? strength * (focused && subjectFocus ? centreZ * (1 - focusMix) + subjectFocus.z * focusMix : centreZ)
+        : 0;
     const dx = targetX - x,
       dz = targetZ - z;
     const move = Math.min(pan, (dt * 1.22) / Math.max(0.0001, Math.sqrt(dx * dx + dz * dz)));
